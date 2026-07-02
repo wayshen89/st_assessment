@@ -1,9 +1,9 @@
-import { DEFAULT_PAGE_SIZE, ErrorCode, MAX_PAGE_SIZE } from '@app/shared';
+import { DEFAULT_PAGE_SIZE, ErrorCode, MAX_PAGE_SIZE, entryEditRequestSchema } from '@app/shared';
 import type { PrismaClient } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { ApiError } from '../errors.js';
-import { listEntries } from '../services/record.js';
+import { editEntry, listEntries } from '../services/record.js';
 import { searchEntries, splitSearchTerms } from '../services/search.js';
 
 /**
@@ -44,6 +44,33 @@ export const createEntriesRouter = (db: PrismaClient): Router => {
       : await listEntries(db, { page, limit });
 
     res.json({ data: entries, meta: { page, limit, total } });
+  });
+
+  router.patch('/entries/:id', async (req, res) => {
+    const idParam = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!idParam.success) {
+      throw new ApiError(400, ErrorCode.VALIDATION_ERROR, 'Entry id must be a positive integer');
+    }
+
+    const parsed = entryEditRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      // Same per-field error shape the upload report uses, minus row numbers.
+      throw new ApiError(400, ErrorCode.VALIDATION_ERROR, 'Invalid edit payload', {
+        errors: parsed.error.issues.map((issue) => ({
+          field: String(issue.path.at(-1) ?? ''),
+          code: ErrorCode.VALIDATION_ERROR,
+          message: issue.message,
+        })),
+      });
+    }
+
+    const entry = await editEntry(db, {
+      id: idParam.data,
+      version: parsed.data.version,
+      changes: parsed.data.changes,
+    });
+
+    res.json({ data: entry });
   });
 
   return router;
