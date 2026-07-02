@@ -1,3 +1,4 @@
+import { ErrorCode, MAX_SEARCH_QUERY_LENGTH } from '@app/shared';
 import type { PrismaClient } from '@prisma/client';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -154,5 +155,12 @@ describe('GET /api/entries?q=', () => {
     const response = await request(app).get('/api/entries').query({ q: 'quasi', limit: -1 });
 
     expect(response.status).toBe(400);
+  });
+
+  it('rejects a query longer than the search budget', async () => {
+    const response = await search('x'.repeat(MAX_SEARCH_QUERY_LENGTH + 1));
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
   });
 });

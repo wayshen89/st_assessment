@@ -98,6 +98,15 @@ describe('GET /api/entries', () => {
     expect(response.body.data).toHaveLength(DEFAULT_PAGE_SIZE);
   });
 
+  it('treats empty page and limit parameters as absent', async () => {
+    await seedEntries(3);
+
+    const response = await request(app).get('/api/entries?page=&limit=');
+
+    expect(response.status).toBe(200);
+    expect(response.body.meta).toEqual({ page: 1, limit: DEFAULT_PAGE_SIZE, total: 3 });
+  });
+
   it('rejects a negative limit', async () => {
     const response = await request(app).get('/api/entries?limit=-1');
 

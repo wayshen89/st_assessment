@@ -1,6 +1,6 @@
 import { PG_INT_MAX } from '@app/shared';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import type { ListEntriesResult } from './record.js';
+import type { EntryRecord, ListEntriesResult } from './record.js';
 
 /**
  * Splits a query into whitespace-separated terms. Bodies store real
@@ -35,10 +35,11 @@ export const searchEntries = async (
   db: PrismaClient,
   { query, page, limit }: SearchEntriesInput,
 ): Promise<ListEntriesResult> => {
-  const terms = splitSearchTerms(query);
+  const normalized = query.trim();
+  const terms = splitSearchTerms(normalized);
   const textMatch = Prisma.join(terms.map(termCondition), ' AND ');
 
-  const asInteger = /^\d+$/.test(query.trim()) ? Number(query.trim()) : undefined;
+  const asInteger = /^\d+$/.test(normalized) ? Number(normalized) : undefined;
   const numericValue = asInteger !== undefined && asInteger <= PG_INT_MAX ? asInteger : undefined;
   const whereClause =
     numericValue === undefined
@@ -46,7 +47,7 @@ export const searchEntries = async (
       : Prisma.sql`((${textMatch}) OR id = ${numericValue} OR post_id = ${numericValue})`;
 
   const [entries, counts] = await Promise.all([
-    db.$queryRaw<ListEntriesResult['entries']>`
+    db.$queryRaw<EntryRecord[]>`
       SELECT id, post_id AS "postId", name, email, body, version, updated_at AS "updatedAt"
       FROM entries
       WHERE ${whereClause}

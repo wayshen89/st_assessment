@@ -24,16 +24,18 @@ export interface ListEntriesInput {
   limit: number;
 }
 
+export interface EntryRecord {
+  id: number;
+  postId: number;
+  name: string;
+  email: string;
+  body: string;
+  version: number;
+  updatedAt: Date;
+}
+
 export interface ListEntriesResult {
-  entries: Array<{
-    id: number;
-    postId: number;
-    name: string;
-    email: string;
-    body: string;
-    version: number;
-    updatedAt: Date;
-  }>;
+  entries: EntryRecord[];
   total: number;
 }
 
@@ -77,7 +79,7 @@ export interface EditEntryInput {
 export const editEntry = async (
   db: PrismaClient,
   { id, version, changes }: EditEntryInput,
-): Promise<ListEntriesResult['entries'][number]> =>
+): Promise<EntryRecord> =>
   db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${UPLOAD_LOCK_KEY})`;
 

@@ -45,3 +45,10 @@ export const DEFAULT_PAGE_SIZE = 25;
  * is echoed back in the response meta.
  */
 export const MAX_PAGE_SIZE = 100;
+
+/**
+ * Search query budget. Every term expands to one ILIKE per text column in
+ * two queries (page + count), so an unbounded query string would let the
+ * client dictate database CPU cost; past this length the request is a 400.
+ */
+export const MAX_SEARCH_QUERY_LENGTH = 200;

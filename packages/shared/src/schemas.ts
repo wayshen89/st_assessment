@@ -57,7 +57,9 @@ export type EntryEdit = z.infer<typeof entryEditSchema>;
  * client based them on, which backs the optimistic-locking check server-side.
  */
 export const entryEditRequestSchema = z.strictObject({
-  version: z.number().int().positive(),
+  // Versions live in a 32-bit column; values beyond it cannot possibly be
+  // current, so they are a client error rather than a database error.
+  version: z.number().int().positive().max(PG_INT_MAX),
   changes: entryEditSchema,
 });
 

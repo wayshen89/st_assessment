@@ -12,6 +12,10 @@ const configSchema = z.object({
   DATABASE_URL: z.string().default('postgresql://app:app@localhost:5433/app'),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(10),
   UPLOAD_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(60),
+  // Loose ceiling for the read/edit endpoints — far above what a browser
+  // client generates, low enough that a scripted loop cannot monopolize
+  // the database.
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
 });
 
 export type Config = z.infer<typeof configSchema>;

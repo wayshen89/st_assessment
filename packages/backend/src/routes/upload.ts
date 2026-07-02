@@ -1,10 +1,10 @@
 import { ErrorCode } from '@app/shared';
 import type { PrismaClient } from '@prisma/client';
 import { type NextFunction, type Request, type Response, Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import { config } from '../config.js';
 import { ApiError } from '../errors.js';
+import { createRateLimiter } from '../middleware/rate-limit.js';
 import { processUpload } from '../services/upload.js';
 
 const MB = 1024 * 1024;
@@ -38,20 +38,10 @@ const mapUploadError = (error: unknown): unknown => {
 export const createUploadRouter = (db: PrismaClient): Router => {
   const router = Router();
 
-  const uploadRateLimit = rateLimit({
-    windowMs: 60_000,
-    limit: config.UPLOAD_RATE_LIMIT_PER_MINUTE,
-    standardHeaders: true,
-    legacyHeaders: false,
-    handler: (_req, res) => {
-      res.status(429).json({
-        error: {
-          code: ErrorCode.VALIDATION_ERROR,
-          message: 'Too many uploads; try again in a minute',
-        },
-      });
-    },
-  });
+  const uploadRateLimit = createRateLimiter(
+    config.UPLOAD_RATE_LIMIT_PER_MINUTE,
+    'Too many uploads; try again in a minute',
+  );
 
   const receiveFile = multer({
     storage: multer.memoryStorage(),

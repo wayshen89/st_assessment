@@ -123,14 +123,29 @@ describe('PATCH /api/entries/:id', () => {
     expect(response.status).toBe(200);
   });
 
-  it('rejects attempts to change id or postId', async () => {
+  it('rejects attempts to change id or postId, naming the offending field', async () => {
     const response = await patch(7, { version: 1, changes: { id: 99, name: 'x' } });
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    expect(response.body.error.details.errors).toEqual([expect.objectContaining({ field: 'id' })]);
 
     const stored = await db.entry.findUniqueOrThrow({ where: { id: 7 } });
     expect(stored.version).toBe(1);
+  });
+
+  it('rejects an id beyond the 32-bit column range as a client error', async () => {
+    const response = await patch(99_999_999_999, { version: 1, changes: { name: 'x' } });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+  });
+
+  it('rejects a version beyond the 32-bit column range as a client error', async () => {
+    const response = await patch(7, { version: 9_007_199_254_740_991, changes: { name: 'x' } });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
   });
 
   it('rejects an invalid email with the same error shape as uploads', async () => {

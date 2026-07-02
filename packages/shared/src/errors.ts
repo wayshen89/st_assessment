@@ -16,6 +16,8 @@ export const ErrorCode = {
   PENDING_CONFLICT: 'PENDING_CONFLICT',
   /** The requested resource does not exist. */
   NOT_FOUND: 'NOT_FOUND',
+  /** The client exceeded a rate limit; retrying later is the fix. */
+  RATE_LIMITED: 'RATE_LIMITED',
   /** Unexpected server-side failure; details stay in the server log. */
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
