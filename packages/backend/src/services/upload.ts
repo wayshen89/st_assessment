@@ -1,4 +1,4 @@
-import type { EntryRow } from '@app/shared';
+import { MAX_REPORTED_ERRORS, type EntryRow } from '@app/shared';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { parseCsv } from './csv-parser.js';
 import { reconcile, type ExistingEntry, type FieldDiff } from './reconciler.js';
@@ -22,6 +22,12 @@ export interface ConflictPayload {
   entryId: number;
   batchId: number;
   entryVersion: number;
+  /**
+   * Content timestamp of the pending conflict; changes whenever a newer
+   * upload supersedes the candidate values. Resolution requests must send
+   * it back so the server can reject decisions made against stale values.
+   */
+  updatedAt: Date;
   oldValues: EntryRow;
   newValues: EntryRow;
   fieldDiffs: FieldDiff[];
@@ -34,7 +40,11 @@ export interface UploadResult {
   inserted: number;
   skipped: number;
   conflicts: ConflictPayload[];
+  /** At most MAX_REPORTED_ERRORS entries; totalErrors carries the real count. */
   errors: RowValidationError[];
+  totalErrors: number;
+  /** Distinct data rows involved in errors, computed before truncation. */
+  affectedRowCount: number;
 }
 
 /**
@@ -43,10 +53,19 @@ export interface UploadResult {
  * of overlapping data would both classify the same rows as new. At demo scale
  * (single node, files under 10MB) serializing is simpler and strictly more
  * correct than optimistic retries.
+ *
+ * NOTE for the record-edit path: inline edits mutate the same rows this
+ * transaction classifies without SELECT ... FOR UPDATE, so the edit endpoint
+ * must take this same lock before writing (registered follow-up).
  */
-const UPLOAD_LOCK_KEY = 727_150;
+export const UPLOAD_LOCK_KEY = 727_150;
 
-const TRANSACTION_OPTIONS = { timeout: 15_000 } as const;
+const TRANSACTION_OPTIONS = {
+  timeout: 15_000,
+  // The lock-then-read pattern above assumes statement-level snapshots.
+  // Pin the assumption instead of inheriting whatever the database defaults to.
+  isolationLevel: 'ReadCommitted',
+} as const;
 
 const entryValues = (entry: ExistingEntry | EntryRow): EntryRow => ({
   postId: entry.postId,
@@ -72,6 +91,11 @@ export const processUpload = async (
   const { validRows, errors } = validateRows(parsed);
 
   if (errors.length > 0) {
+    const affectedRowCount = new Set(
+      errors.flatMap((error) => error.rowNumbers ?? [error.rowNumber]),
+    ).size;
+    const reportedErrors = errors.slice(0, MAX_REPORTED_ERRORS);
+
     const batch = await db.$transaction(async (tx) => {
       const failedBatch = await tx.uploadBatch.create({
         data: {
@@ -82,12 +106,13 @@ export const processUpload = async (
           errorCount: errors.length,
           sessionId: input.sessionId,
         },
+        select: { id: true },
       });
       await tx.rowError.createMany({
-        data: errors.map((error) => ({
+        data: reportedErrors.map((error) => ({
           uploadId: failedBatch.id,
           rowNumber: error.rowNumber,
-          rawRow: error.rawRow as Prisma.InputJsonValue,
+          rawRow: error.rawRow,
           errorCode: error.code,
           errorMessage: error.message,
         })),
@@ -102,7 +127,9 @@ export const processUpload = async (
       inserted: 0,
       skipped: 0,
       conflicts: [],
-      errors,
+      errors: reportedErrors,
+      totalErrors: errors.length,
+      affectedRowCount,
     };
   }
 
@@ -116,7 +143,11 @@ export const processUpload = async (
     });
     const { newRows, unchanged, conflicts } = reconcile(validRows, existing);
 
-    const postIds = [...new Set(validRows.map((row) => row.entry.postId))];
+    // Posts only for rows that are actually inserted. A conflict row that
+    // points at a brand-new postId gets its post created when (and only
+    // when) the conflict is resolved as keep-incoming; creating it here
+    // would leave orphaned posts behind rejected candidates.
+    const postIds = [...new Set(newRows.map((row) => row.entry.postId))];
     await tx.post.createMany({
       data: postIds.map((id) => ({ id })),
       skipDuplicates: true,
@@ -124,17 +155,20 @@ export const processUpload = async (
 
     await tx.entry.createMany({ data: newRows.map((row) => row.entry) });
 
+    const status: UploadStatus =
+      conflicts.length > 0 ? 'completed_with_conflicts' : 'completed';
     const batch = await tx.uploadBatch.create({
       data: {
         filename: input.filename,
         rawFile: new Uint8Array(input.file),
-        status: conflicts.length > 0 ? 'completed_with_conflicts' : 'completed',
+        status,
         totalRows,
         insertedCount: newRows.length,
         skippedCount: unchanged.length,
         conflictCount: conflicts.length,
         sessionId: input.sessionId,
       },
+      select: { id: true },
     });
 
     const conflictPayloads: ConflictPayload[] = [];
@@ -142,9 +176,9 @@ export const processUpload = async (
       const data = {
         batchId: batch.id,
         entryVersion: candidate.existing.version,
-        oldValues: entryValues(candidate.existing) as unknown as Prisma.InputJsonValue,
-        newValues: entryValues(candidate.incoming.entry) as unknown as Prisma.InputJsonValue,
-        fieldDiffs: candidate.fieldDiffs as unknown as Prisma.InputJsonValue,
+        oldValues: entryValues(candidate.existing),
+        newValues: entryValues(candidate.incoming.entry),
+        fieldDiffs: candidate.fieldDiffs,
       };
 
       // Supersede in place: a newer overlapping upload replaces the pending
@@ -157,9 +191,11 @@ export const processUpload = async (
         superseded.count > 0
           ? await tx.conflict.findFirstOrThrow({
               where: { entryId: candidate.existing.id, status: 'pending' },
+              select: { id: true, entryId: true, updatedAt: true },
             })
           : await tx.conflict.create({
               data: { entryId: candidate.existing.id, ...data },
+              select: { id: true, entryId: true, updatedAt: true },
             });
 
       conflictPayloads.push({
@@ -167,6 +203,7 @@ export const processUpload = async (
         entryId: stored.entryId,
         batchId: batch.id,
         entryVersion: candidate.existing.version,
+        updatedAt: stored.updatedAt,
         oldValues: entryValues(candidate.existing),
         newValues: entryValues(candidate.incoming.entry),
         fieldDiffs: candidate.fieldDiffs,
@@ -177,12 +214,14 @@ export const processUpload = async (
 
     return {
       batchId: batch.id,
-      status: batch.status as UploadStatus,
+      status,
       totalRows,
       inserted: newRows.length,
       skipped: unchanged.length,
       conflicts: conflictPayloads,
       errors: [],
+      totalErrors: 0,
+      affectedRowCount: 0,
     };
   }, TRANSACTION_OPTIONS);
 };

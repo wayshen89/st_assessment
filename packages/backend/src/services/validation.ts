@@ -1,12 +1,24 @@
 import { ErrorCode, entryRowSchema, type EntryRow } from '@app/shared';
 import type { ParsedCsv } from './csv-parser.js';
 
+/**
+ * One shape for the offending-row snapshot regardless of where the error
+ * came from, discriminated by `kind`, so error report consumers never have
+ * to guess what they are looking at.
+ */
+export type OffendingRow =
+  | { kind: 'structural'; fields: string[] }
+  | { kind: 'schema'; values: Record<string, string> }
+  | { kind: 'duplicate_id'; entries: EntryRow[] };
+
 export interface RowValidationError {
   rowNumber: number;
+  /** All rows involved when one error spans several (duplicate ids). */
+  rowNumbers?: number[];
   field?: string;
   code: typeof ErrorCode.VALIDATION_ERROR | typeof ErrorCode.DUPLICATE_ID;
   message: string;
-  rawRow: unknown;
+  rawRow: OffendingRow;
 }
 
 export interface ValidatedRow {
@@ -34,7 +46,7 @@ export const validateRows = (parsed: ParsedCsv): ValidationResult => {
     rowNumber: structural.rowNumber,
     code: ErrorCode.VALIDATION_ERROR,
     message: structural.message,
-    rawRow: structural.rawRow,
+    rawRow: { kind: 'structural', fields: structural.rawRow },
   }));
 
   const schemaPassed: ValidatedRow[] = [];
@@ -50,7 +62,7 @@ export const validateRows = (parsed: ParsedCsv): ValidationResult => {
         field: issue.path.map(String).join('.') || undefined,
         code: ErrorCode.VALIDATION_ERROR,
         message: issue.message,
-        rawRow: row.values,
+        rawRow: { kind: 'schema', values: row.values },
       });
     }
   }
@@ -71,10 +83,11 @@ export const validateRows = (parsed: ParsedCsv): ValidationResult => {
     const rowNumbers = bucket.map((row) => row.rowNumber);
     errors.push({
       rowNumber: rowNumbers[0] as number,
+      rowNumbers,
       field: 'id',
       code: ErrorCode.DUPLICATE_ID,
       message: `Duplicate id ${id} in rows ${formatRowList(rowNumbers)}`,
-      rawRow: bucket.map((row) => row.entry),
+      rawRow: { kind: 'duplicate_id', entries: bucket.map((row) => row.entry) },
     });
   }
 

@@ -20,3 +20,18 @@ export const FIELD_LIMITS = {
 
 /** Largest value the 32-bit integer database columns can hold. */
 export const PG_INT_MAX = 2_147_483_647;
+
+/**
+ * Hard cap on data rows per upload. A file can be within the byte limit yet
+ * dense enough (hundreds of thousands of tiny rows) to blow the import
+ * transaction budget; rejecting up front turns that into a clear 400.
+ */
+export const MAX_ROWS = 50_000;
+
+/**
+ * Cap on persisted/reported row errors per upload. Without it, a fully
+ * broken file produces a response and a row_errors flood proportional to
+ * its size — an amplification vector, not an error report. The total count
+ * is still reported; only the detail list is truncated.
+ */
+export const MAX_REPORTED_ERRORS = 100;

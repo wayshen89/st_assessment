@@ -120,6 +120,11 @@ model Conflict {
   status       ConflictStatus @default(pending)
   resolvedAt   DateTime?      @map("resolved_at") @db.Timestamptz(3)
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Bumped whenever a newer upload supersedes the candidate values in place.
+  // Resolution requests must carry the updatedAt they were rendered from and
+  // the server must reject a mismatch, or a user could approve values they
+  // never saw (classic time-of-check/time-of-use).
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   entry Entry       @relation(fields: [entryId], references: [id])
   batch UploadBatch @relation(fields: [batchId], references: [id])

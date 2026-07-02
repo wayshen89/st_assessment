@@ -11,6 +11,7 @@ const configSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   DATABASE_URL: z.string().default('postgresql://app:app@localhost:5433/app'),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(10),
+  UPLOAD_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(60),
 });
 
 export type Config = z.infer<typeof configSchema>;

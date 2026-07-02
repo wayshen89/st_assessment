@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { ErrorCode } from '@app/shared';
+import { ErrorCode, MAX_ROWS } from '@app/shared';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../src/errors.js';
 import { parseCsv } from '../../src/services/csv-parser.js';
@@ -80,6 +80,40 @@ describe('parseCsv', () => {
     const result = parseCsv(csv('postId,id,name,email,body\n1,1,n,a@b.co,x\n2,2,m,c@d.co,y\n'));
 
     expect(result.rows.map((row) => row.rowNumber)).toEqual([2, 3]);
+  });
+
+  it('keeps row numbers aligned with physical lines across multiline quoted fields', () => {
+    const result = parseCsv(
+      csv('postId,id,name,email,body\n1,1,n,a@b.co,"first\nsecond"\n2,2,m,c@d.co,y\n'),
+    );
+
+    // The two-line record ends on line 3; the next record sits on line 4.
+    expect(result.rows.map((row) => row.rowNumber)).toEqual([3, 4]);
+  });
+
+  it('rejects a file that is not valid UTF-8', () => {
+    const latin1 = Buffer.from('postId,id,name,email,body\n1,1,Jos\xe9,a@b.co,x\n', 'latin1');
+
+    try {
+      parseCsv(latin1);
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect((error as ApiError).code).toBe(ErrorCode.INVALID_CSV);
+      expect((error as ApiError).message).toContain('UTF-8');
+    }
+  });
+
+  it('rejects a file with more data rows than the cap', () => {
+    const rows = Array.from({ length: MAX_ROWS + 1 }, (_, i) => `1,${i + 1},n,a@b.co,x`);
+    const oversized = csv(`postId,id,name,email,body\n${rows.join('\n')}\n`);
+
+    try {
+      parseCsv(oversized);
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect((error as ApiError).code).toBe(ErrorCode.INVALID_CSV);
+      expect((error as ApiError).message).toContain(String(MAX_ROWS));
+    }
   });
 
   it('rejects an empty file', () => {

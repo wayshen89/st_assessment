@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { ErrorCode } from '@app/shared';
+import { ErrorCode, MAX_REPORTED_ERRORS } from '@app/shared';
 import type { PrismaClient } from '@prisma/client';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -122,6 +122,58 @@ describe('POST /api/upload', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+  });
+
+  it('answers 400 (not 500) to a truncated multipart body', async () => {
+    const response = await request(app)
+      .post('/api/upload')
+      .set('content-type', 'multipart/form-data; boundary=BOUND')
+      .send('--BOUND\r\nContent-Disposition: form-data; name="file"; filename="a.csv"\r\n\r\nabc');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    expect(response.body.error.message).toContain('multipart');
+  });
+
+  it('drops an X-Socket-Id that fails the allowlist instead of storing it', async () => {
+    await request(app)
+      .post('/api/upload')
+      .set('X-Socket-Id', 'x'.repeat(300))
+      .attach('file', SAMPLE_CSV, 'data.csv');
+
+    const batch = await db.uploadBatch.findFirstOrThrow();
+    expect(batch.sessionId).toBeNull();
+  });
+
+  it('caps the error report while still counting every problem', async () => {
+    const badRows = Array.from(
+      { length: 150 },
+      (_, i) => `1,${i + 1},broken,not-an-email,text`,
+    );
+    const response = await upload(
+      Buffer.from(`postId,id,name,email,body\n${badRows.join('\n')}\n`),
+      'all-broken.csv',
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toBe('Upload failed: 150 rows have validation errors');
+    expect(response.body.error.details.errors).toHaveLength(MAX_REPORTED_ERRORS);
+    expect(response.body.error.details.totalErrors).toBe(150);
+    expect(await db.rowError.count()).toBe(MAX_REPORTED_ERRORS);
+    const batch = await db.uploadBatch.findFirstOrThrow();
+    expect(batch.errorCount).toBe(150);
+  });
+
+  it('rate limits the endpoint after the configured number of requests', async () => {
+    const isolatedApp = createApp({ db });
+
+    let lastStatus = 0;
+    for (let i = 0; i < 61; i += 1) {
+      const response = await request(isolatedApp).post('/api/upload');
+      lastStatus = response.status;
+    }
+
+    expect(lastStatus).toBe(429);
   });
 
   it('returns full conflict payloads when re-uploading modified data', async () => {

@@ -13,11 +13,13 @@ export interface ExistingEntry {
 
 export type ComparedField = 'postId' | 'name' | 'email' | 'body';
 
-export interface FieldDiff {
+// A type alias (not an interface) so diff arrays are structurally assignable
+// to JSON column inputs without casts.
+export type FieldDiff = {
   field: ComparedField;
   oldValue: string | number;
   newValue: string | number;
-}
+};
 
 export interface ConflictCandidate {
   incoming: ValidatedRow;
