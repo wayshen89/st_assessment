@@ -217,12 +217,13 @@ describe('broadcast wiring (upload + edit → socket events)', () => {
     await uploadFile(join(DATA_DIR, 'data.csv'), uploader.id!);
     await wait(200);
 
-    // The upload pipeline emits progress at parse, validate, and store stages
-    expect(uploaderProgress.length).toBeGreaterThanOrEqual(3);
+    // The upload pipeline emits progress at parse, validate, store, and complete stages
+    expect(uploaderProgress.length).toBeGreaterThanOrEqual(4);
     const stages = uploaderProgress.map((e) => (e as Record<string, unknown>).stage);
     expect(stages).toContain('parsing');
     expect(stages).toContain('validating');
     expect(stages).toContain('storing');
+    expect(stages).toContain('complete');
 
     expect(viewerProgress).toHaveLength(0);
   });

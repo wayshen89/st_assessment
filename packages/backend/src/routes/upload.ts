@@ -4,21 +4,13 @@ import { type NextFunction, type Request, type Response, Router } from 'express'
 import multer, { MulterError } from 'multer';
 import { config } from '../config.js';
 import { ApiError } from '../errors.js';
+import { logger } from '../logger.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
 import type { BroadcastService } from '../services/broadcast.js';
 import { processUpload } from '../services/upload.js';
+import { sanitizeSocketId } from '../utils/socket-id.js';
 
 const MB = 1024 * 1024;
-
-/**
- * The socket id rides an attacker-controlled header straight into the
- * database and later into broadcast routing, so it gets the same treatment
- * as any other input: a strict allowlist, with anything else dropped.
- */
-const SOCKET_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-const sanitizeSocketId = (raw: string | undefined): string | undefined =>
-  raw !== undefined && SOCKET_ID_PATTERN.test(raw) ? raw : undefined;
 
 const mapUploadError = (error: unknown): unknown => {
   if (error instanceof MulterError && error.code === 'LIMIT_FILE_SIZE') {
@@ -108,20 +100,6 @@ export const createUploadRouter = (db: PrismaClient, broadcast?: BroadcastServic
       fieldDiffs: conflict.fieldDiffs,
     }));
 
-    if (broadcast) {
-      const senderSocket = socketId ?? '';
-      if (result.inserted > 0 || result.skipped > 0) {
-        broadcast.datasetChanged(senderSocket, {
-          type: 'upload',
-          inserted: result.inserted,
-          unchanged: result.skipped,
-        });
-      }
-      if (conflictPayloads.length > 0) {
-        broadcast.datasetConflict(senderSocket, { conflicts: conflictPayloads });
-      }
-    }
-
     res.status(201).json({
       status: result.status,
       batchId: result.batchId,
@@ -129,6 +107,23 @@ export const createUploadRouter = (db: PrismaClient, broadcast?: BroadcastServic
       unchanged: result.skipped,
       conflicts: conflictPayloads,
     });
+
+    if (broadcast) {
+      try {
+        if (result.inserted > 0 || result.skipped > 0) {
+          broadcast.datasetChanged(socketId, {
+            type: 'upload',
+            inserted: result.inserted,
+            unchanged: result.skipped,
+          });
+        }
+        if (conflictPayloads.length > 0) {
+          broadcast.datasetConflict(socketId, { conflicts: conflictPayloads });
+        }
+      } catch (err) {
+        logger.warn({ err }, 'broadcast failed after upload');
+      }
+    }
   });
 
   return router;

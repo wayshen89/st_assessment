@@ -12,9 +12,11 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { ApiError } from '../errors.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
+import { logger } from '../logger.js';
 import type { BroadcastService } from '../services/broadcast.js';
 import { editEntry, listEntries } from '../services/record.js';
 import { searchEntries, splitSearchTerms } from '../services/search.js';
+import { sanitizeSocketId } from '../utils/socket-id.js';
 
 /** An empty query-string value ("?page=") reads as "not provided". */
 const emptyToUndefined = (value: unknown): unknown => (value === '' ? undefined : value);
@@ -42,11 +44,6 @@ const listQuerySchema = z.object({
 
 /** Ids live in 32-bit columns; values beyond that cannot exist. */
 const idParamSchema = z.coerce.number().int().positive().max(PG_INT_MAX);
-
-const SOCKET_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-const sanitizeSocketId = (raw: string | undefined): string | undefined =>
-  raw !== undefined && SOCKET_ID_PATTERN.test(raw) ? raw : undefined;
 
 export const createEntriesRouter = (db: PrismaClient, broadcast?: BroadcastService): Router => {
   const router = Router();
@@ -116,12 +113,16 @@ export const createEntriesRouter = (db: PrismaClient, broadcast?: BroadcastServi
       changes: parsed.data.changes,
     });
 
-    if (broadcast) {
-      const socketId = sanitizeSocketId(req.header('X-Socket-Id')) ?? '';
-      broadcast.datasetChanged(socketId, { type: 'edit', entry });
-    }
-
     res.json({ data: entry });
+
+    if (broadcast) {
+      try {
+        const socketId = sanitizeSocketId(req.header('X-Socket-Id'));
+        broadcast.datasetChanged(socketId, { type: 'edit', entry });
+      } catch (err) {
+        logger.warn({ err }, 'broadcast failed after edit');
+      }
+    }
   });
 
   return router;

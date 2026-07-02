@@ -6,7 +6,7 @@ import { logger } from './logger.js';
 import { attachSocketIo } from './socket.js';
 
 const httpServer = createServer();
-const { broadcast } = attachSocketIo(httpServer);
+const { io, broadcast } = attachSocketIo(httpServer);
 const app = createApp({ broadcast });
 httpServer.on('request', app);
 
@@ -16,6 +16,7 @@ httpServer.listen(config.PORT, () => {
 
 const shutdown = (signal: string): void => {
   logger.info(`${signal} received, shutting down`);
+  io.close();
   httpServer.close(() => {
     getDb()
       .$disconnect()

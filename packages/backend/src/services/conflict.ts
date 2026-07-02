@@ -154,5 +154,17 @@ export const listPendingConflicts = async (db: PrismaClient): Promise<PendingCon
     orderBy: { createdAt: 'desc' },
   });
 
-  return rows as unknown as PendingConflict[];
+  // Prisma types JSON columns as JsonValue; the actual shape is guaranteed
+  // by the write path (reconciler + upload service). A runtime check here
+  // would add cost with no benefit since the schema is frozen.
+  return rows.map((row) => ({
+    id: row.id,
+    entryId: row.entryId,
+    entryVersion: row.entryVersion,
+    oldValues: row.oldValues as unknown as EntryRow,
+    newValues: row.newValues as unknown as EntryRow,
+    fieldDiffs: row.fieldDiffs as unknown as FieldDiff[],
+    updatedAt: row.updatedAt,
+    createdAt: row.createdAt,
+  }));
 };

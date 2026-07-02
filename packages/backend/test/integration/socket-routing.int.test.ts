@@ -125,7 +125,12 @@ describe('socket.io routing', () => {
     const resolverEvents = collectEvents(resolver, 'dataset:resolved');
     const viewerEvents = collectEvents(viewer, 'dataset:resolved');
 
-    const payload = { conflictId: 42, resolution: 'keep_incoming' };
+    const payload = {
+      conflictId: 42,
+      entryId: 1,
+      resolution: 'keep_incoming',
+      updatedEntry: { id: 1, name: 'test' },
+    };
     broadcast.datasetResolved(payload);
     await wait(100);
 
@@ -151,22 +156,21 @@ describe('socket.io routing', () => {
     const inRoomEvents = collectEvents(inRoom, 'dataset:changed');
     const outsiderEvents = collectEvents(outsider, 'dataset:changed');
 
-    broadcast.datasetChanged('nonexistent-socket', { type: 'test' });
+    broadcast.datasetChanged(undefined, { type: 'test' });
     await wait(100);
 
     expect(inRoomEvents).toHaveLength(1);
     expect(outsiderEvents).toHaveLength(0);
   });
 
-  it('handles broadcast when the sender socket id does not exist', async () => {
+  it('broadcasts to entire room when sender socket id is undefined', async () => {
     const viewer = await createConnectedClient();
     const events = collectEvents(viewer, 'dataset:changed');
 
-    // Sender socket does not exist — should still broadcast to room
-    broadcast.datasetChanged('nonexistent-socket-id', { type: 'orphan' });
+    broadcast.datasetChanged(undefined, { type: 'no-sender' });
     await wait(100);
 
     expect(events).toHaveLength(1);
-    expect(events[0]).toEqual({ type: 'orphan' });
+    expect(events[0]).toEqual({ type: 'no-sender' });
   });
 });

@@ -7,11 +7,7 @@ import { ApiError } from '../errors.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
 import type { BroadcastService } from '../services/broadcast.js';
 import { listPendingConflicts, resolveConflict, type Resolution } from '../services/conflict.js';
-
-const SOCKET_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-const sanitizeSocketId = (raw: string | undefined): string | undefined =>
-  raw !== undefined && SOCKET_ID_PATTERN.test(raw) ? raw : undefined;
+import { logger } from '../logger.js';
 
 const idParamSchema = z.coerce.number().int().positive().max(PG_INT_MAX);
 
@@ -59,16 +55,20 @@ export const createConflictsRouter = (db: PrismaClient, broadcast?: BroadcastSer
       updatedAt: parsed.data.updatedAt,
     });
 
-    if (broadcast) {
-      broadcast.datasetResolved({
-        conflictId: idParam.data,
-        entryId: result.entryId,
-        resolution: result.resolution,
-        updatedEntry: result.updatedEntry,
-      });
-    }
+    res.json({ data: result });
 
-    res.json(result);
+    if (broadcast) {
+      try {
+        broadcast.datasetResolved({
+          conflictId: idParam.data,
+          entryId: result.entryId,
+          resolution: result.resolution,
+          updatedEntry: result.updatedEntry,
+        });
+      } catch (err) {
+        logger.warn({ err }, 'broadcast failed after conflict resolution');
+      }
+    }
   });
 
   return router;

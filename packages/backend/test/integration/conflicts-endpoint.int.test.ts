@@ -118,9 +118,10 @@ describe('conflict resolution endpoints', () => {
     });
 
     expect(result.status).toBe(200);
-    expect(result.body).toHaveProperty('resolution', 'keep_incoming');
-    expect(result.body).toHaveProperty('updatedEntry');
-    const entry = result.body.updatedEntry as Record<string, unknown>;
+    const data = result.body.data as Record<string, unknown>;
+    expect(data).toHaveProperty('resolution', 'keep_incoming');
+    expect(data).toHaveProperty('updatedEntry');
+    const entry = data.updatedEntry as Record<string, unknown>;
     expect(entry.version).toBe(2);
 
     // Verify entry actually updated in DB
@@ -142,7 +143,8 @@ describe('conflict resolution endpoints', () => {
     });
 
     expect(result.status).toBe(200);
-    expect(result.body).toHaveProperty('resolution', 'keep_current');
+    const data = result.body.data as Record<string, unknown>;
+    expect(data).toHaveProperty('resolution', 'keep_current');
 
     const entryAfter = await db.entry.findUnique({
       where: { id: conflict.entryId as number },

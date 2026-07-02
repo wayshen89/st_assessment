@@ -138,7 +138,7 @@ export const processUpload = async (
   }
 
   hooks.onProgress?.('storing', 66);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${UPLOAD_LOCK_KEY})`;
 
     const incomingIds = validRows.map((row) => row.entry.id);
@@ -229,4 +229,6 @@ export const processUpload = async (
       affectedRowCount: 0,
     };
   }, TRANSACTION_OPTIONS);
+  hooks.onProgress?.('complete', 100);
+  return result;
 };

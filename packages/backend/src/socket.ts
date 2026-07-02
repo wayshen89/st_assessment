@@ -12,8 +12,11 @@ export interface SocketSetup {
 
 export const attachSocketIo = (httpServer: HttpServer): SocketSetup => {
   const io = new IoServer(httpServer, {
-    cors: { origin: '*' },
+    cors: {
+      origin: process.env.ALLOWED_ORIGINS?.split(',') ?? '*',
+    },
     serveClient: false,
+    maxHttpBufferSize: 64 * 1024,
   });
 
   io.on('connection', (socket) => {
