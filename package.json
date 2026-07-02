@@ -18,5 +18,9 @@
       "esbuild",
       "prisma"
     ]
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.3",
+    "tsx": "^4.22.4"
   }
 }

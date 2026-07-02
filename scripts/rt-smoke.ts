@@ -131,6 +131,34 @@ async function main(): Promise<void> {
   if (bGotProgress) fail('progress routing', 'client B should NOT receive upload:progress');
   ok('client B did NOT receive upload:progress (correct routing)');
 
+  // 2b. Inline edit — B should get dataset:changed with the entry, A should not
+  console.log('\n2b. Editing entry 100 (session A)...');
+  const bEditPromise = withTimeout(
+    new Promise<unknown>((resolve) => clientB.once('dataset:changed', resolve)),
+    5000,
+    'dataset:changed on B (edit)',
+  );
+  let aGotEdit = false;
+  clientA.once('dataset:changed', () => { aGotEdit = true; });
+
+  const editRes = await fetch(`${BASE}/api/entries/100`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Socket-Id': clientA.id!,
+    },
+    body: JSON.stringify({ version: 1, changes: { name: 'Edited via smoke' } }),
+  });
+  if (editRes.status !== 200) fail('edit', `expected 200, got ${editRes.status}`);
+  ok('entry edited successfully');
+
+  const editPayload = await bEditPromise as Record<string, unknown>;
+  if (editPayload.type !== 'edit') fail('edit event', `expected type=edit, got ${editPayload.type}`);
+  ok('client B received dataset:changed with type=edit');
+  await wait(100);
+  if (aGotEdit) fail('edit routing', 'client A should NOT receive dataset:changed for own edit');
+  ok('client A did NOT receive dataset:changed for own edit (correct routing)');
+
   // 3. Upload data-modified.csv — creates conflicts
   console.log('\n3. Uploading data-modified.csv (session A) for conflicts...');
   const bConflictPromise = withTimeout(
