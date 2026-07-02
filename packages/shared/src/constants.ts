@@ -35,3 +35,13 @@ export const MAX_ROWS = 50_000;
  * is still reported; only the detail list is truncated.
  */
 export const MAX_REPORTED_ERRORS = 100;
+
+/** Page size the listing endpoint uses when the client does not pick one. */
+export const DEFAULT_PAGE_SIZE = 25;
+
+/**
+ * Largest page size the listing endpoint serves. Oversized requests are
+ * capped (not rejected) so a stale client keeps working; the applied limit
+ * is echoed back in the response meta.
+ */
+export const MAX_PAGE_SIZE = 100;

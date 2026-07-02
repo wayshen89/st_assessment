@@ -4,6 +4,7 @@ import { pinoHttp } from 'pino-http';
 import { getDb } from './db.js';
 import { logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handling.js';
+import { createEntriesRouter } from './routes/entries.js';
 import { createHealthRouter } from './routes/health.js';
 import { createUploadRouter } from './routes/upload.js';
 
@@ -40,6 +41,7 @@ export const createApp = (options: CreateAppOptions = {}): Express => {
   const api = Router();
   api.use(healthRouter);
   api.use(createUploadRouter(db));
+  api.use(createEntriesRouter(db));
 
   app.use(healthRouter);
   app.use('/api', api);
