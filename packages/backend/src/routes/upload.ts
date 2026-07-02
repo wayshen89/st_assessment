@@ -5,6 +5,7 @@ import multer, { MulterError } from 'multer';
 import { config } from '../config.js';
 import { ApiError } from '../errors.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
+import type { BroadcastService } from '../services/broadcast.js';
 import { processUpload } from '../services/upload.js';
 
 const MB = 1024 * 1024;
@@ -35,7 +36,7 @@ const mapUploadError = (error: unknown): unknown => {
   return new ApiError(400, ErrorCode.VALIDATION_ERROR, 'Malformed multipart upload request');
 };
 
-export const createUploadRouter = (db: PrismaClient): Router => {
+export const createUploadRouter = (db: PrismaClient, broadcast?: BroadcastService): Router => {
   const router = Router();
 
   const uploadRateLimit = createRateLimiter(
@@ -61,11 +62,21 @@ export const createUploadRouter = (db: PrismaClient): Router => {
       throw new ApiError(400, ErrorCode.VALIDATION_ERROR, 'No file uploaded (field name: file)');
     }
 
-    const result = await processUpload(db, {
-      filename: req.file.originalname,
-      file: req.file.buffer,
-      sessionId: sanitizeSocketId(req.header('X-Socket-Id')),
-    });
+    const socketId = sanitizeSocketId(req.header('X-Socket-Id'));
+
+    const result = await processUpload(
+      db,
+      {
+        filename: req.file.originalname,
+        file: req.file.buffer,
+        sessionId: socketId,
+      },
+      {
+        onProgress: broadcast && socketId
+          ? (stage, percent) => broadcast.uploadProgress(socketId, { stage, percent })
+          : undefined,
+      },
+    );
 
     if (result.status === 'failed') {
       const label = result.affectedRowCount === 1 ? 'row has' : 'rows have';
@@ -87,20 +98,36 @@ export const createUploadRouter = (db: PrismaClient): Router => {
       );
     }
 
+    const conflictPayloads = result.conflicts.map((conflict) => ({
+      conflictId: conflict.id,
+      entryId: conflict.entryId,
+      entryVersion: conflict.entryVersion,
+      updatedAt: conflict.updatedAt,
+      oldValues: conflict.oldValues,
+      newValues: conflict.newValues,
+      fieldDiffs: conflict.fieldDiffs,
+    }));
+
+    if (broadcast) {
+      const senderSocket = socketId ?? '';
+      if (result.inserted > 0 || result.skipped > 0) {
+        broadcast.datasetChanged(senderSocket, {
+          type: 'upload',
+          inserted: result.inserted,
+          unchanged: result.skipped,
+        });
+      }
+      if (conflictPayloads.length > 0) {
+        broadcast.datasetConflict(senderSocket, { conflicts: conflictPayloads });
+      }
+    }
+
     res.status(201).json({
       status: result.status,
       batchId: result.batchId,
       imported: result.inserted,
       unchanged: result.skipped,
-      conflicts: result.conflicts.map((conflict) => ({
-        conflictId: conflict.id,
-        entryId: conflict.entryId,
-        entryVersion: conflict.entryVersion,
-        updatedAt: conflict.updatedAt,
-        oldValues: conflict.oldValues,
-        newValues: conflict.newValues,
-        fieldDiffs: conflict.fieldDiffs,
-      })),
+      conflicts: conflictPayloads,
     });
   });
 

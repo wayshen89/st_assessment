@@ -4,6 +4,7 @@ import { pinoHttp } from 'pino-http';
 import { getDb } from './db.js';
 import { logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handling.js';
+import type { BroadcastService } from './services/broadcast.js';
 import { createEntriesRouter } from './routes/entries.js';
 import { createHealthRouter } from './routes/health.js';
 import { createUploadRouter } from './routes/upload.js';
@@ -14,6 +15,8 @@ export type HealthDb = Pick<PrismaClient, '$queryRaw'>;
 export interface CreateAppOptions {
   /** Database client; tests inject a fake or a client bound to the test database. */
   db?: PrismaClient;
+  /** Broadcast service for real-time events; absent in HTTP-only tests. */
+  broadcast?: BroadcastService;
   /** Test hook: register throwing/fixture routes before the 404 and error handlers. */
   registerTestRoutes?: (router: Router) => void;
 }
@@ -40,8 +43,8 @@ export const createApp = (options: CreateAppOptions = {}): Express => {
   const healthRouter = createHealthRouter(db);
   const api = Router();
   api.use(healthRouter);
-  api.use(createUploadRouter(db));
-  api.use(createEntriesRouter(db));
+  api.use(createUploadRouter(db, options.broadcast));
+  api.use(createEntriesRouter(db, options.broadcast));
 
   app.use(healthRouter);
   app.use('/api', api);

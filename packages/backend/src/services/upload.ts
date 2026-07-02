@@ -13,6 +13,8 @@ export interface UploadInput {
 export interface UploadHooks {
   /** Test seam: runs inside the transaction right before it commits. */
   beforeCommit?: (tx: Prisma.TransactionClient) => Promise<void>;
+  /** Called at each processing stage so the caller can relay progress. */
+  onProgress?: (stage: string, percent: number) => void;
 }
 
 export type UploadStatus = 'completed' | 'completed_with_conflicts' | 'failed';
@@ -86,8 +88,10 @@ export const processUpload = async (
   input: UploadInput,
   hooks: UploadHooks = {},
 ): Promise<UploadResult> => {
+  hooks.onProgress?.('parsing', 0);
   const parsed = parseCsv(input.file);
   const totalRows = parsed.rows.length + parsed.structuralErrors.length;
+  hooks.onProgress?.('validating', 33);
   const { validRows, errors } = validateRows(parsed);
 
   if (errors.length > 0) {
@@ -133,6 +137,7 @@ export const processUpload = async (
     };
   }
 
+  hooks.onProgress?.('storing', 66);
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${UPLOAD_LOCK_KEY})`;
 
