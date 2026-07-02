@@ -5,13 +5,14 @@ import { getDb } from './db.js';
 import { logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handling.js';
 import { createHealthRouter } from './routes/health.js';
+import { createUploadRouter } from './routes/upload.js';
 
 /** The slice of the database client the health check depends on. */
 export type HealthDb = Pick<PrismaClient, '$queryRaw'>;
 
 export interface CreateAppOptions {
   /** Database client; tests inject a fake or a client bound to the test database. */
-  db?: HealthDb;
+  db?: PrismaClient;
   /** Test hook: register throwing/fixture routes before the 404 and error handlers. */
   registerTestRoutes?: (router: Router) => void;
 }
@@ -38,6 +39,7 @@ export const createApp = (options: CreateAppOptions = {}): Express => {
   const healthRouter = createHealthRouter(db);
   const api = Router();
   api.use(healthRouter);
+  api.use(createUploadRouter(db));
 
   app.use(healthRouter);
   app.use('/api', api);

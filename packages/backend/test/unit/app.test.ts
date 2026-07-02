@@ -1,17 +1,18 @@
 import { ErrorCode } from '@app/shared';
+import type { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { createApp, type HealthDb } from '../../src/app.js';
+import { createApp } from '../../src/app.js';
 import { ApiError } from '../../src/errors.js';
 
 /** Stand-in for the database client; unit tests never open a connection. */
-const fakeDb = (behavior: 'up' | 'down' = 'up'): HealthDb =>
+const fakeDb = (behavior: 'up' | 'down' = 'up'): PrismaClient =>
   ({
     $queryRaw:
       behavior === 'up'
         ? vi.fn().mockResolvedValue([{ ok: 1 }])
         : vi.fn().mockRejectedValue(new Error('connection refused')),
-  }) as unknown as HealthDb;
+  }) as unknown as PrismaClient;
 
 describe('createApp', () => {
   it('serves GET /health as 200 JSON when the database responds', async () => {
