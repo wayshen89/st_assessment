@@ -1,10 +1,17 @@
+import type { PrismaClient } from '@prisma/client';
 import express, { type Express, Router } from 'express';
 import { pinoHttp } from 'pino-http';
+import { getDb } from './db.js';
 import { logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handling.js';
-import { healthRouter } from './routes/health.js';
+import { createHealthRouter } from './routes/health.js';
+
+/** The slice of the database client the health check depends on. */
+export type HealthDb = Pick<PrismaClient, '$queryRaw'>;
 
 export interface CreateAppOptions {
+  /** Database client; tests inject a fake or a client bound to the test database. */
+  db?: HealthDb;
   /** Test hook: register throwing/fixture routes before the 404 and error handlers. */
   registerTestRoutes?: (router: Router) => void;
 }
@@ -16,10 +23,12 @@ export interface CreateAppOptions {
  */
 export const createApp = (options: CreateAppOptions = {}): Express => {
   const app = express();
+  const db = options.db ?? getDb();
 
   app.use(pinoHttp({ logger }));
   app.use(express.json());
 
+  const healthRouter = createHealthRouter(db);
   const api = Router();
   api.use(healthRouter);
 

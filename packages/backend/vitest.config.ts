@@ -26,6 +26,10 @@ export default defineConfig({
         test: {
           name: 'integration',
           include: ['test/integration/**/*.int.test.ts'],
+          globalSetup: ['./test/globalSetup.ts'],
+          // Suites share one test database; parallel workers would race on TRUNCATE.
+          pool: 'forks',
+          poolOptions: { forks: { singleFork: true } },
         },
       },
     ],

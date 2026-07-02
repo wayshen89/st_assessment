@@ -1,12 +1,21 @@
 import { ErrorCode } from '@app/shared';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
-import { createApp } from '../../src/app.js';
+import { describe, expect, it, vi } from 'vitest';
+import { createApp, type HealthDb } from '../../src/app.js';
 import { ApiError } from '../../src/errors.js';
 
+/** Stand-in for the database client; unit tests never open a connection. */
+const fakeDb = (behavior: 'up' | 'down' = 'up'): HealthDb =>
+  ({
+    $queryRaw:
+      behavior === 'up'
+        ? vi.fn().mockResolvedValue([{ ok: 1 }])
+        : vi.fn().mockRejectedValue(new Error('connection refused')),
+  }) as unknown as HealthDb;
+
 describe('createApp', () => {
-  it('serves GET /health as 200 JSON', async () => {
-    const app = createApp();
+  it('serves GET /health as 200 JSON when the database responds', async () => {
+    const app = createApp({ db: fakeDb() });
 
     const response = await request(app).get('/health');
 
@@ -16,7 +25,7 @@ describe('createApp', () => {
   });
 
   it('serves the health check under /api as well (nginx proxy path)', async () => {
-    const app = createApp();
+    const app = createApp({ db: fakeDb() });
 
     const response = await request(app).get('/api/health');
 
@@ -24,8 +33,18 @@ describe('createApp', () => {
     expect(response.body).toMatchObject({ status: 'ok' });
   });
 
+  it('reports 503 when the database is unreachable, without leaking the cause', async () => {
+    const app = createApp({ db: fakeDb('down') });
+
+    const response = await request(app).get('/health');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ status: 'unavailable' });
+    expect(JSON.stringify(response.body)).not.toContain('connection refused');
+  });
+
   it('answers unknown routes with 404 JSON', async () => {
-    const app = createApp();
+    const app = createApp({ db: fakeDb() });
 
     const response = await request(app).get('/no/such/route');
 
@@ -36,7 +55,7 @@ describe('createApp', () => {
   });
 
   it('turns an unexpected throw into 500 structured JSON without a stack trace', async () => {
-    const app = createApp({
+    const app = createApp({ db: fakeDb(),
       registerTestRoutes: (router) => {
         router.get('/boom', () => {
           throw new Error('secret internal detail');
@@ -56,7 +75,7 @@ describe('createApp', () => {
   });
 
   it('turns a rejected async handler into the same safe 500 JSON', async () => {
-    const app = createApp({
+    const app = createApp({ db: fakeDb(),
       registerTestRoutes: (router) => {
         router.get('/async-boom', async () => {
           throw new Error('async secret');
@@ -72,7 +91,7 @@ describe('createApp', () => {
   });
 
   it('renders ApiError with its own status, code, and message', async () => {
-    const app = createApp({
+    const app = createApp({ db: fakeDb(),
       registerTestRoutes: (router) => {
         router.get('/teapot', () => {
           throw new ApiError(409, ErrorCode.PENDING_CONFLICT, 'resolve the conflict first', {
@@ -95,7 +114,7 @@ describe('createApp', () => {
   });
 
   it('rejects malformed JSON bodies with a 400 error envelope, not a crash', async () => {
-    const app = createApp();
+    const app = createApp({ db: fakeDb() });
 
     const response = await request(app)
       .post('/api/echo-nothing')
