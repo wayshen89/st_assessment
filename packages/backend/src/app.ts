@@ -25,7 +25,14 @@ export const createApp = (options: CreateAppOptions = {}): Express => {
   const app = express();
   const db = options.db ?? getDb();
 
-  app.use(pinoHttp({ logger }));
+  app.use(
+    pinoHttp({
+      logger,
+      // The container healthcheck polls /health every few seconds; logging
+      // each probe would drown out real traffic.
+      autoLogging: { ignore: (req) => req.url === '/health' || req.url === '/api/health' },
+    }),
+  );
   app.use(express.json());
 
   const healthRouter = createHealthRouter(db);

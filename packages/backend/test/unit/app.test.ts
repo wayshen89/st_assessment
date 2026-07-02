@@ -125,3 +125,30 @@ describe('createApp', () => {
     expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
   });
 });
+
+describe('body-parser error family', () => {
+  it('maps an oversized JSON body to 413, not a generic 500', async () => {
+    const app = createApp({ db: fakeDb() });
+    const hugeBody = JSON.stringify({ padding: 'x'.repeat(200_000) });
+
+    const response = await request(app)
+      .post('/api/anything')
+      .set('content-type', 'application/json')
+      .send(hugeBody);
+
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe(ErrorCode.FILE_TOO_LARGE);
+  });
+
+  it('maps an unsupported charset to its own 4xx status, not a 500', async () => {
+    const app = createApp({ db: fakeDb() });
+
+    const response = await request(app)
+      .post('/api/anything')
+      .set('content-type', 'application/json; charset=unknown-8bit')
+      .send('{}');
+
+    expect(response.status).toBe(415);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+  });
+});

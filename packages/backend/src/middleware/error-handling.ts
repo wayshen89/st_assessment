@@ -9,13 +9,33 @@ export const notFoundHandler = (req: Request, res: Response): void => {
   });
 };
 
-const isBodyParseError = (error: unknown): boolean =>
-  error instanceof SyntaxError && 'status' in error && (error as { status: number }).status === 400;
+/**
+ * body-parser and friends throw http-errors carrying a 4xx status
+ * (malformed JSON -> 400, oversized body -> 413, bad charset -> 415, ...).
+ * Those are client mistakes and must keep their status instead of being
+ * flattened into a 500.
+ */
+const getClientErrorStatus = (error: unknown): number | undefined => {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  const candidate =
+    (error as { status?: unknown }).status ?? (error as { statusCode?: unknown }).statusCode;
+  return typeof candidate === 'number' && candidate >= 400 && candidate < 500
+    ? candidate
+    : undefined;
+};
+
+const CLIENT_ERROR_MESSAGES: Record<number, string> = {
+  400: 'Request body could not be parsed',
+  413: 'Request body exceeds the allowed size',
+  415: 'Unsupported request encoding',
+};
 
 /**
- * Single exit point for errors: ApiError renders as-is, malformed JSON
- * bodies become 400, everything else becomes a generic 500. Internal
- * details and stack traces stay in the server log only.
+ * Single exit point for errors: ApiError renders as-is, client-side request
+ * errors keep their 4xx status, everything else becomes a generic 500.
+ * Internal details and stack traces stay in the server log only.
  */
 export const errorHandler = (
   error: unknown,
@@ -35,9 +55,13 @@ export const errorHandler = (
     return;
   }
 
-  if (isBodyParseError(error)) {
-    res.status(400).json({
-      error: { code: ErrorCode.VALIDATION_ERROR, message: 'Request body is not valid JSON' },
+  const clientErrorStatus = getClientErrorStatus(error);
+  if (clientErrorStatus !== undefined) {
+    res.status(clientErrorStatus).json({
+      error: {
+        code: clientErrorStatus === 413 ? ErrorCode.FILE_TOO_LARGE : ErrorCode.VALIDATION_ERROR,
+        message: CLIENT_ERROR_MESSAGES[clientErrorStatus] ?? 'Invalid request',
+      },
     });
     return;
   }

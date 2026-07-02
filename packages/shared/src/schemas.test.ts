@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { EXPECTED_HEADERS } from './constants.js';
+import { EXPECTED_HEADERS, FIELD_LIMITS } from './constants.js';
 import { ErrorCode } from './errors.js';
-import { entryEditSchema, entryRowSchema } from './schemas.js';
+import { entryEditRequestSchema, entryEditSchema, entryRowSchema } from './schemas.js';
 
 const validRow = {
   postId: '1',
@@ -171,5 +171,90 @@ describe('shared contracts', () => {
   it('exposes the error codes the API contract names explicitly', () => {
     expect(ErrorCode.VERSION_CONFLICT).toBe('VERSION_CONFLICT');
     expect(ErrorCode.PENDING_CONFLICT).toBe('PENDING_CONFLICT');
+  });
+});
+
+describe('database boundary limits', () => {
+  it('accepts the largest 32-bit integer id', () => {
+    const result = entryRowSchema.safeParse({ ...validRow, id: '2147483647' });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects ids beyond the 32-bit integer column limit', () => {
+    const result = entryRowSchema.safeParse({ ...validRow, id: '2147483648' });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(['id']);
+    }
+  });
+
+  it('accepts values exactly at the field length caps', () => {
+    const result = entryRowSchema.safeParse({
+      ...validRow,
+      name: 'x'.repeat(FIELD_LIMITS.name),
+      body: 'x'.repeat(FIELD_LIMITS.body),
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a name longer than its cap', () => {
+    const result = entryRowSchema.safeParse({ ...validRow, name: 'x'.repeat(FIELD_LIMITS.name + 1) });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(['name']);
+    }
+  });
+
+  it('rejects a body longer than its cap', () => {
+    const result = entryRowSchema.safeParse({ ...validRow, body: 'x'.repeat(FIELD_LIMITS.body + 1) });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an email longer than the RFC ceiling', () => {
+    const local = 'x'.repeat(FIELD_LIMITS.email);
+    const result = entryRowSchema.safeParse({ ...validRow, email: `${local}@example.com` });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('entryEditRequestSchema', () => {
+  it('accepts a version plus field changes', () => {
+    const result = entryEditRequestSchema.safeParse({
+      version: 3,
+      changes: { name: 'new name' },
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({ version: 3, changes: { name: 'new name' } });
+    }
+  });
+
+  it('rejects a missing version', () => {
+    expect(entryEditRequestSchema.safeParse({ changes: { name: 'n' } }).success).toBe(false);
+  });
+
+  it('rejects a non-positive version', () => {
+    expect(
+      entryEditRequestSchema.safeParse({ version: 0, changes: { name: 'n' } }).success,
+    ).toBe(false);
+  });
+
+  it('rejects unknown top-level fields', () => {
+    expect(
+      entryEditRequestSchema.safeParse({ version: 1, changes: { name: 'n' }, id: 9 }).success,
+    ).toBe(false);
+  });
+
+  it('applies the same field rules inside changes', () => {
+    expect(
+      entryEditRequestSchema.safeParse({ version: 1, changes: { email: 'nope' } }).success,
+    ).toBe(false);
   });
 });

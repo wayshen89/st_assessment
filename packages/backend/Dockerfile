@@ -16,15 +16,31 @@ COPY packages/shared packages/shared
 COPY packages/backend packages/backend
 
 # Explicit generate: the client (with the musl engines from binaryTargets)
-# must exist before the bundle step, and we never want to rely on install-time
-# side effects for it.
+# must exist before the bundle step; we never rely on install-time side
+# effects for it.
 RUN pnpm --filter @app/backend exec prisma generate \
  && pnpm --filter @app/backend run build
 
-WORKDIR /repo/packages/backend
+# Runtime stage: production dependencies only (prisma CLI is a runtime
+# dependency because migrations are applied on boot), the generated client,
+# the bundled server, and nothing else -- no sources, no tests, no toolchain.
+FROM node:24-alpine AS runner
+RUN corepack enable
+WORKDIR /repo
 ENV NODE_ENV=production
-EXPOSE 3000
 
-# Apply migrations, then serve. The bundle keeps @prisma/client external, so
-# the generated client and its engines are loaded from node_modules.
-CMD ["sh", "-c", "pnpm exec prisma migrate deploy && node dist/server.cjs"]
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/backend/package.json packages/backend/
+COPY packages/backend/prisma packages/backend/prisma
+RUN pnpm install --frozen-lockfile --filter @app/backend... --prod --ignore-scripts \
+ && pnpm --filter @app/backend exec prisma generate \
+ && pnpm store prune
+
+COPY --from=build /repo/packages/backend/dist packages/backend/dist
+COPY packages/backend/docker-entrypoint.sh packages/backend/
+
+WORKDIR /repo/packages/backend
+USER node
+EXPOSE 3000
+ENTRYPOINT ["./docker-entrypoint.sh"]

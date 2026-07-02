@@ -14,5 +14,5 @@ COPY packages/frontend packages/frontend
 RUN pnpm --filter @app/frontend run build
 
 FROM nginx:alpine
-COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/packages/frontend/dist /usr/share/nginx/html

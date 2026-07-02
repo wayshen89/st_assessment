@@ -6,9 +6,14 @@ services:
     build:
       context: .
       dockerfile: packages/frontend/Dockerfile
+    restart: unless-stopped
     ports:
       # The only port the demo stack publishes.
       - "8080:80"
+    environment:
+      # Body-size cap shared with the backend; nginx renders it into its
+      # config via the image's envsubst entrypoint.
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
     depends_on:
       backend:
         condition: service_healthy
@@ -24,15 +29,19 @@ services:
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
+    # The restart policy also covers the first-boot race where postgres'
+    # initdb briefly satisfies pg_isready before TCP is actually accepting.
+    restart: unless-stopped
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
       # /health round-trips to the database, so healthy means the whole chain works.
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -40,12 +49,15 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
       POSTGRES_DB: ${POSTGRES_DB:-app}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # -h 127.0.0.1 forces TCP: during first-boot initdb a temporary server
+      # answers on the unix socket long before TCP is ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10

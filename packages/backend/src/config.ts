@@ -16,6 +16,13 @@ const configSchema = z.object({
 export type Config = z.infer<typeof configSchema>;
 
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
+  // The DATABASE_URL default exists for local development only. A production
+  // container with missing configuration must die at startup, not quietly
+  // fall back to a developer connection string.
+  if (env.NODE_ENV === 'production' && !env.DATABASE_URL) {
+    throw new Error('Invalid environment configuration: DATABASE_URL is required in production');
+  }
+
   const result = configSchema.safeParse(env);
   if (!result.success) {
     const problems = result.error.issues

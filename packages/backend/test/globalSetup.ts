@@ -19,6 +19,17 @@ export default async function setup(): Promise<void> {
   adminUrl.pathname = '/postgres';
   const admin = new PrismaClient({ datasources: { db: { url: adminUrl.href } } });
 
+  // Preflight with a readable failure instead of a raw driver stack trace.
+  try {
+    await admin.$queryRaw`SELECT 1`;
+  } catch {
+    await admin.$disconnect();
+    throw new Error(
+      `Integration tests need postgres on ${testUrl.host} - start it with:\n` +
+        '  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres',
+    );
+  }
+
   try {
     const existing = await admin.$queryRaw<
       unknown[]

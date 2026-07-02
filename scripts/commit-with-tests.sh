@@ -14,6 +14,13 @@ cd "$ROOT"
 SUBJECT="${1:?usage: commit-with-tests.sh \"subject\" [\"body\"]}"
 BODY="${2:-}"
 
+# The trailer must describe the committed snapshot. Unstaged changes would
+# make the test run measure code that is not being committed.
+if ! git diff --quiet; then
+  echo "error: unstaged changes present; stage everything (git add) or stash before committing" >&2
+  exit 1
+fi
+
 echo "==> pnpm typecheck"
 pnpm typecheck
 
