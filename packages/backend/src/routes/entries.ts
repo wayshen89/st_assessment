@@ -4,13 +4,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ApiError } from '../errors.js';
 import { listEntries } from '../services/record.js';
+import { searchEntries, splitSearchTerms } from '../services/search.js';
 
 /**
  * Query contract: page must be a positive integer; limit 0 (or absent)
  * means "use the default", anything above the maximum is capped rather
- * than rejected, and negatives are a client error.
+ * than rejected, and negatives are a client error. A blank q is the same
+ * as no q: the unfiltered listing.
  */
 const listQuerySchema = z.object({
+  q: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce
     .number()
@@ -34,8 +37,11 @@ export const createEntriesRouter = (db: PrismaClient): Router => {
       });
     }
 
-    const { page, limit } = parsed.data;
-    const { entries, total } = await listEntries(db, { page, limit });
+    const { q, page, limit } = parsed.data;
+    const isSearch = q !== undefined && splitSearchTerms(q).length > 0;
+    const { entries, total } = isSearch
+      ? await searchEntries(db, { query: q, page, limit })
+      : await listEntries(db, { page, limit });
 
     res.json({ data: entries, meta: { page, limit, total } });
   });
