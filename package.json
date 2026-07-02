@@ -10,5 +10,13 @@
     "typecheck": "pnpm -r exec tsc --noEmit",
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r test:coverage"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
   }
 }

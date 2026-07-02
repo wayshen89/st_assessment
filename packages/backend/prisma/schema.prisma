@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+  // native: local dev; the two musl targets cover the alpine runtime image on
+  // both x86_64 and arm64 interviewer machines.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Grouping entity: each unique postId from the CSV becomes one row, giving
+// entries.post_id real referential integrity.
+model Post {
+  id        Int      @id
+  createdAt DateTime @default(now()) @map("created_at")
+
+  entries Entry[]
+
+  @@map("posts")
+}
+
+// Core data table. `id` is the business key from the CSV. `version` backs
+// optimistic locking for both inline edits and conflict resolution.
+model Entry {
+  id        Int      @id
+  postId    Int      @map("post_id")
+  name      String
+  email     String
+  body      String
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  post      Post       @relation(fields: [postId], references: [id])
+  conflicts Conflict[]
+
+  @@map("entries")
+}
+
+enum BatchStatus {
+  processing
+  completed
+  completed_with_conflicts
+  failed
+
+  @@map("batch_status")
+}
+
+// One row per upload attempt. raw_file archives the exact uploaded bytes
+// which makes the one-way \n conversion in `body` recoverable.
+model UploadBatch {
+  id            Int         @id @default(autoincrement())
+  filename      String
+  rawFile       Bytes       @map("raw_file")
+  status        BatchStatus @default(processing)
+  totalRows     Int         @default(0) @map("total_rows")
+  insertedCount Int         @default(0) @map("inserted_count")
+  skippedCount  Int         @default(0) @map("skipped_count")
+  conflictCount Int         @default(0) @map("conflict_count")
+  errorCount    Int         @default(0) @map("error_count")
+  sessionId     String?     @map("session_id")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  conflicts Conflict[]
+  rowErrors RowError[]
+
+  @@map("upload_batches")
+}
+
+// Per-row validation failures, persisted so error reports survive the HTTP
+// response and are visible to other sessions.
+model RowError {
+  id           Int    @id @default(autoincrement())
+  uploadId     Int    @map("upload_id")
+  rowNumber    Int    @map("row_number")
+  rawRow       Json   @map("raw_row")
+  errorCode    String @map("error_code")
+  errorMessage String @map("error_message")
+
+  upload UploadBatch @relation(fields: [uploadId], references: [id])
+
+  @@map("row_errors")
+}
+
+enum ConflictStatus {
+  pending
+  resolved_keep_current
+  resolved_keep_incoming
+
+  @@map("conflict_status")
+}
+
+// Detected conflicts with pre-computed field diffs. entry_version captures the
+// entry's version at detection time and guards resolution updates.
+// The partial unique index "at most one pending conflict per entry" cannot be
+// expressed in Prisma schema language and lives in the migration SQL.
+model Conflict {
+  id           Int            @id @default(autoincrement())
+  entryId      Int            @map("entry_id")
+  batchId      Int            @map("batch_id")
+  entryVersion Int            @map("entry_version")
+  oldValues    Json           @map("old_values")
+  newValues    Json           @map("new_values")
+  fieldDiffs   Json           @map("field_diffs")
+  status       ConflictStatus @default(pending)
+  resolvedAt   DateTime?      @map("resolved_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  entry Entry       @relation(fields: [entryId], references: [id])
+  batch UploadBatch @relation(fields: [batchId], references: [id])
+
+  @@map("conflicts")
+}

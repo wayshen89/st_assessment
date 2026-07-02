@@ -1,0 +1,7 @@
+# Development override: publishes postgres on host port 5433 (avoids clashing
+# with a locally installed postgres on 5432). The default compose file exposes
+# nothing but the app itself.
+services:
+  postgres:
+    ports:
+      - "5433:5432"
