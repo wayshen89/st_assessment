@@ -2,6 +2,24 @@
 # For local development against the database, add the dev override:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
 services:
+  frontend:
+    build:
+      context: .
+      dockerfile: packages/frontend/Dockerfile
+    ports:
+      # The only port the demo stack publishes.
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # 127.0.0.1 (not localhost): nginx only binds IPv4 and busybox wget
+      # would try ::1 first and fail.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: .
