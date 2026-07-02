@@ -2,6 +2,24 @@
 # For local development against the database, add the dev override:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: packages/backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # /health round-trips to the database, so healthy means the whole chain works.
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
   postgres:
     image: postgres:16-alpine
     environment:
