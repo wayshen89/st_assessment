@@ -5,6 +5,7 @@ import { getDb } from './db.js';
 import { logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handling.js';
 import type { BroadcastService } from './services/broadcast.js';
+import { createConflictsRouter } from './routes/conflicts.js';
 import { createEntriesRouter } from './routes/entries.js';
 import { createHealthRouter } from './routes/health.js';
 import { createUploadRouter } from './routes/upload.js';
@@ -45,6 +46,7 @@ export const createApp = (options: CreateAppOptions = {}): Express => {
   api.use(healthRouter);
   api.use(createUploadRouter(db, options.broadcast));
   api.use(createEntriesRouter(db, options.broadcast));
+  api.use(createConflictsRouter(db, options.broadcast));
 
   app.use(healthRouter);
   app.use('/api', api);

@@ -14,6 +14,8 @@ export const ErrorCode = {
   VERSION_CONFLICT: 'VERSION_CONFLICT',
   /** The record has an unresolved pending conflict; edits are blocked. */
   PENDING_CONFLICT: 'PENDING_CONFLICT',
+  /** The conflict was already resolved (or superseded) by another session. */
+  CONFLICT_ALREADY_RESOLVED: 'CONFLICT_ALREADY_RESOLVED',
   /** The requested resource does not exist. */
   NOT_FOUND: 'NOT_FOUND',
   /** The client exceeded a rate limit; retrying later is the fix. */
