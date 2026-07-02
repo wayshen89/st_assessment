@@ -135,6 +135,17 @@ describe('POST /api/upload', () => {
     expect(response.body.error.message).toContain('multipart');
   });
 
+  it('rejects a request carrying an extra text field alongside the file', async () => {
+    const response = await request(app)
+      .post('/api/upload')
+      .field('extra', 'not-allowed')
+      .attach('file', SAMPLE_CSV, 'data.csv');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    expect(await db.uploadBatch.count()).toBe(0);
+  });
+
   it('drops an X-Socket-Id that fails the allowlist instead of storing it', async () => {
     await request(app)
       .post('/api/upload')

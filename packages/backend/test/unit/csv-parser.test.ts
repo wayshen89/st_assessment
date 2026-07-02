@@ -91,6 +91,14 @@ describe('parseCsv', () => {
     expect(result.rows.map((row) => row.rowNumber)).toEqual([3, 4]);
   });
 
+  it('keeps row numbers aligned with physical lines when blank lines are skipped', () => {
+    const result = parseCsv(csv('postId,id,name,email,body\n\n1,1,n,a@b.co,x\n2,2,m,c@d.co,y\n'));
+
+    // The blank line after the header is skipped as a record but still
+    // occupies line 2, so the data rows sit on lines 3 and 4.
+    expect(result.rows.map((row) => row.rowNumber)).toEqual([3, 4]);
+  });
+
   it('rejects a file that is not valid UTF-8', () => {
     const latin1 = Buffer.from('postId,id,name,email,body\n1,1,Jos\xe9,a@b.co,x\n', 'latin1');
 
