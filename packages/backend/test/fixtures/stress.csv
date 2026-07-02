@@ -1,0 +1,7 @@
+postId,id,name,email,body
+1,1,"Smith, John",john@example.com,"He said ""hello, world"" and left"
+1,2,plain name,jane@example.com,"line one
+line two, still row two"
+2,3,"quoted ""nick"" name",nick@example.com,unquoted body
+2,4,mixed quoting,mix@example.com,"comma, ""quotes"", and
+a newline all in one field"
