@@ -1,0 +1,29 @@
+import { z } from 'zod';
+
+/**
+ * Environment configuration, validated at startup so a misconfigured
+ * container fails fast instead of surfacing errors mid-request.
+ * Defaults match docker-compose and the dev override (.env.example).
+ */
+const configSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
+  DATABASE_URL: z.string().default('postgresql://app:app@localhost:5433/app'),
+  MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(10),
+});
+
+export type Config = z.infer<typeof configSchema>;
+
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
+  const result = configSchema.safeParse(env);
+  if (!result.success) {
+    const problems = result.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Invalid environment configuration: ${problems}`);
+  }
+  return result.data;
+};
+
+export const config = loadConfig();
