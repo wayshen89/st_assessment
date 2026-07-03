@@ -126,8 +126,8 @@ pnpm test                         # all tests
 Current coverage:
 - **shared:** 94.9% statements
 - **backend:** 96.5% statements
-- **frontend:** 71.0% statements (core logic — truncate, API client,
-  upload helper, diff rendering, XSS escaping — is fully tested)
+- **frontend:** 81.5% statements (hooks, upload XHR, components, and
+  all core logic fully tested)
 
 ## Development
 
