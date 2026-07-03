@@ -2,9 +2,6 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    // Temporary until this package gets its first test (remove the flag together with that test);
-    // prevents the skeleton from failing the repo-wide coverage run.
-    passWithNoTests: true,
     reporters: ['default', 'json'],
     outputFile: { json: 'test-results.json' },
     coverage: {
@@ -18,8 +15,10 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
+          environment: 'jsdom',
           include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
           exclude: ['**/*.int.test.ts'],
+          setupFiles: ['src/test-setup.ts'],
         },
       },
       {
