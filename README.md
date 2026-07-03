@@ -143,12 +143,11 @@ cd packages/frontend && pnpm dev   # Vite on port 5173
 
 ## Design Decisions
 
-
-- Real-time transport (Socket.IO)
-- Conflict detection and resolution strategy
-- Pending-conflict supersede lifecycle
-- Optimistic locking for concurrent edits
-- Per-event broadcast routing
-- Body newline handling
-- Search semantics (term-split AND + pg_trgm)
-- Frontend serving (nginx static + reverse proxy)
+- **Socket.IO** for real-time — built-in rooms, auto-reconnect, HTTP fallback
+- **Synchronous upload** — 500 rows completes in < 1 s; no need for a job queue
+- **Hybrid conflict detection** — new rows insert immediately, overlapping rows become pending conflicts for user resolution
+- **Supersede-in-place** — at most one pending conflict per record (partial unique index), newer uploads replace older pending diffs
+- **Optimistic locking** — `version` column + conditional update; 409 on stale write with current values returned
+- **Per-event broadcast routing** — progress to uploader only, changes to others, resolved to everyone
+- **Term-split AND search** — whitespace-split terms with ILIKE + pg_trgm GIN indexes; naturally matches across line breaks
+- **nginx reverse proxy** — single origin eliminates CORS; static SPA + `/api` + `/socket.io` proxy
