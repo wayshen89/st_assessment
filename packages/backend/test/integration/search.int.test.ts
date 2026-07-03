@@ -163,4 +163,38 @@ describe('GET /api/entries?q=', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
   });
+
+  it('treats backslashes in the query as literal characters', async () => {
+    const response = await search('C:\\path\\to');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(await db.entry.count()).toBe(5);
+  });
+
+  it('handles a single-character search without errors', async () => {
+    const response = await search('a');
+
+    expect(response.status).toBe(200);
+    expect(response.body.meta.total).toBeGreaterThan(0);
+  });
+
+  it('handles Unicode search terms correctly', async () => {
+    await db.post.createMany({ data: [{ id: 99 }], skipDuplicates: true });
+    await db.entry.create({
+      data: {
+        id: 900,
+        postId: 99,
+        name: 'Ünïcödé Tëst',
+        email: 'uni@test.com',
+        body: 'body with émojis 🎉 and accénts',
+      },
+    });
+
+    const byName = await search('Ünïcödé');
+    expect(ids(byName)).toContain(900);
+
+    const byEmoji = await search('🎉');
+    expect(ids(byEmoji)).toContain(900);
+  });
 });

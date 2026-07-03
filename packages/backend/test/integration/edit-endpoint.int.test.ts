@@ -189,4 +189,47 @@ describe('PATCH /api/entries/:id', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
   });
+
+  it('rejects an empty name through the HTTP endpoint', async () => {
+    const response = await patch(7, { version: 1, changes: { name: '' } });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    expect(response.body.error.details.errors).toEqual([
+      expect.objectContaining({ field: 'name' }),
+    ]);
+
+    const stored = await db.entry.findUniqueOrThrow({ where: { id: 7 } });
+    expect(stored.name).toBe('Original Name');
+  });
+
+  it('rejects an empty body through the HTTP endpoint', async () => {
+    const response = await patch(7, { version: 1, changes: { body: '' } });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    expect(response.body.error.details.errors).toEqual([
+      expect.objectContaining({ field: 'body' }),
+    ]);
+  });
+
+  it('handles two truly concurrent edits without corruption', async () => {
+    const [r1, r2] = await Promise.all([
+      patch(7, { version: 1, changes: { name: 'Writer A' } }),
+      patch(7, { version: 1, changes: { name: 'Writer B' } }),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+
+    const winner = r1.status === 200 ? r1 : r2;
+    const loser = r1.status === 409 ? r1 : r2;
+
+    expect(winner.body.data.version).toBe(2);
+    expect(loser.body.error.code).toBe(ErrorCode.VERSION_CONFLICT);
+    expect(loser.body.error.details.current.name).toBe(winner.body.data.name);
+
+    const stored = await db.entry.findUniqueOrThrow({ where: { id: 7 } });
+    expect(stored.version).toBe(2);
+  });
 });

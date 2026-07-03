@@ -93,4 +93,15 @@ describe('PaginationControls', () => {
     render(<PaginationControls {...defaults} total={0} />);
     expect(screen.getByText('0–0 of 0')).toBeInTheDocument();
   });
+
+  it('clamps the last page range when total is not evenly divisible', () => {
+    render(<PaginationControls {...defaults} total={101} page={5} />);
+    expect(screen.getByText('101–101 of 101')).toBeInTheDocument();
+  });
+
+  it('shows a single item on the last page of an odd total', () => {
+    render(<PaginationControls {...defaults} total={26} limit={25} page={2} />);
+    expect(screen.getByText('26–26 of 26')).toBeInTheDocument();
+    expect(screen.getByLabelText('Next page')).toBeDisabled();
+  });
 });
