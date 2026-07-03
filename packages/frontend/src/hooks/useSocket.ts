@@ -19,27 +19,33 @@ export function useSocket() {
   );
 
   useEffect(() => {
-    socket.on('connect', () => {
+    const onConnect = () => {
       if (wasConnectedRef.current) {
         qc.invalidateQueries({ queryKey: ['entries'] });
         qc.invalidateQueries({ queryKey: ['conflicts'] });
       }
       wasConnectedRef.current = true;
       setStatus('connected');
-    });
+    };
 
-    socket.on('disconnect', () => {
+    const onDisconnect = () => {
       setStatus('disconnected');
-    });
+    };
 
-    socket.on('reconnect_attempt', () => {
+    const onReconnectAttempt = () => {
       setStatus('connecting');
-    });
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.io.on('reconnect_attempt', onReconnectAttempt);
 
     socket.connect();
 
     return () => {
-      socket.removeAllListeners();
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.io.off('reconnect_attempt', onReconnectAttempt);
       socket.disconnect();
     };
   }, [socket, qc]);

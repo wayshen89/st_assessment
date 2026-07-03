@@ -3,12 +3,17 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import type { ConnectionStatus } from './useSocket.js';
 
+const mockManager = {
+  on: vi.fn(),
+  off: vi.fn(),
+};
+
 const mockSocket = {
   on: vi.fn(),
   off: vi.fn(),
   connect: vi.fn(),
   disconnect: vi.fn(),
-  removeAllListeners: vi.fn(),
+  io: mockManager,
   id: 'test-socket-id',
 };
 
@@ -63,5 +68,16 @@ describe('useSocket', () => {
     });
 
     expect(result.current.status).toBe('disconnected' as ConnectionStatus);
+  });
+
+  it('listens for reconnect_attempt on the Manager, not the Socket', async () => {
+    const { useSocket } = await import('./useSocket.js');
+    renderHook(() => useSocket());
+
+    const managerCalls = mockManager.on.mock.calls.map((c: unknown[]) => c[0]);
+    expect(managerCalls).toContain('reconnect_attempt');
+
+    const socketCalls = mockSocket.on.mock.calls.map((c: unknown[]) => c[0]);
+    expect(socketCalls).not.toContain('reconnect_attempt');
   });
 });

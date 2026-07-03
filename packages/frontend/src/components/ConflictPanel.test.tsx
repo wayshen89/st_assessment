@@ -71,7 +71,7 @@ describe('ConflictPanel', () => {
     );
 
     await user.click(screen.getByText('Keep Current'));
-    expect(onResolve).toHaveBeenCalledWith(1, 'keep_current');
+    expect(onResolve).toHaveBeenCalledWith(1, 'keep_current', '2026-01-01T00:00:00Z');
   });
 
   it('calls onResolve with keep_incoming when Keep Incoming is clicked', async () => {
@@ -82,7 +82,7 @@ describe('ConflictPanel', () => {
     );
 
     await user.click(screen.getByText('Keep Incoming'));
-    expect(onResolve).toHaveBeenCalledWith(1, 'keep_incoming');
+    expect(onResolve).toHaveBeenCalledWith(1, 'keep_incoming', '2026-01-01T00:00:00Z');
   });
 
   it('disables buttons when the conflict is being resolved', () => {

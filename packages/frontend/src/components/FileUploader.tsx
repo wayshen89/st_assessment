@@ -1,4 +1,4 @@
-import { Upload } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -78,6 +78,11 @@ export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) 
     [socketId, onUploadComplete],
   );
 
+  const handleCancel = useCallback(() => {
+    abortRef.current?.();
+    setState({ phase: 'idle' });
+  }, []);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -92,6 +97,14 @@ export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) 
 
   return (
     <div className="space-y-2">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv"
+        onChange={handleFileChange}
+        className="sr-only"
+        aria-label="Upload CSV file"
+      />
       <div
         className={cn(
           'flex items-center gap-3 rounded-lg border-2 border-dashed p-4 transition-colors',
@@ -103,20 +116,16 @@ export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) 
         <Upload className="h-5 w-5 shrink-0 text-gray-400" />
         <div className="flex-1">
           {state.phase === 'idle' && (
-            <label className="cursor-pointer text-sm text-gray-600">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-sm text-gray-600"
+            >
               <span className="font-medium text-blue-600 hover:text-blue-500">
                 Choose a CSV file
               </span>{' '}
               to upload
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv"
-                onChange={handleFileChange}
-                className="sr-only"
-                aria-label="Upload CSV file"
-              />
-            </label>
+            </button>
           )}
 
           {state.phase === 'uploading' && (
@@ -162,18 +171,25 @@ export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) 
           )}
         </div>
 
+        {busy && (
+          <button
+            type="button"
+            onClick={handleCancel}
+            aria-label="Cancel upload"
+            className="shrink-0 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+
         {(state.phase === 'done' || state.phase === 'failed') && (
-          <label className="shrink-0 cursor-pointer rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="shrink-0 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200"
+          >
             Upload another
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv"
-              onChange={handleFileChange}
-              className="sr-only"
-              aria-label="Upload CSV file"
-            />
-          </label>
+          </button>
         )}
       </div>
 

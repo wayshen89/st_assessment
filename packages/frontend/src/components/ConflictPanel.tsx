@@ -5,7 +5,7 @@ const DIFF_FIELDS = ['postId', 'id', 'name', 'email', 'body'] as const;
 
 interface ConflictCardProps {
   conflict: Conflict;
-  onResolve: (conflictId: number, resolution: 'keep_incoming' | 'keep_current') => void;
+  onResolve: (conflictId: number, resolution: 'keep_incoming' | 'keep_current', updatedAt: string) => void;
   isResolving: boolean;
 }
 
@@ -80,7 +80,7 @@ function ConflictCard({ conflict, onResolve, isResolving }: ConflictCardProps) {
         <button
           type="button"
           disabled={isResolving}
-          onClick={() => onResolve(conflict.id, 'keep_current')}
+          onClick={() => onResolve(conflict.id, 'keep_current', conflict.updatedAt)}
           className="rounded bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
         >
           Keep Current
@@ -88,7 +88,7 @@ function ConflictCard({ conflict, onResolve, isResolving }: ConflictCardProps) {
         <button
           type="button"
           disabled={isResolving}
-          onClick={() => onResolve(conflict.id, 'keep_incoming')}
+          onClick={() => onResolve(conflict.id, 'keep_incoming', conflict.updatedAt)}
           className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50"
         >
           Keep Incoming
@@ -100,7 +100,7 @@ function ConflictCard({ conflict, onResolve, isResolving }: ConflictCardProps) {
 
 interface ConflictPanelProps {
   conflicts: Conflict[];
-  onResolve: (conflictId: number, resolution: 'keep_incoming' | 'keep_current') => void;
+  onResolve: (conflictId: number, resolution: 'keep_incoming' | 'keep_current', updatedAt: string) => void;
   resolvingIds: Set<number>;
 }
 

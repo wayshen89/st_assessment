@@ -65,23 +65,21 @@ function EntriesPage() {
   );
 
   const resolveMutation = useResolveConflict();
-  const resolvingIds = new Set(
-    resolveMutation.isPending && resolveMutation.variables
-      ? [resolveMutation.variables.conflictId]
-      : [],
+  const resolvingIds = useMemo(
+    () =>
+      new Set(
+        resolveMutation.isPending && resolveMutation.variables
+          ? [resolveMutation.variables.conflictId]
+          : [],
+      ),
+    [resolveMutation.isPending, resolveMutation.variables],
   );
 
   const handleResolve = useCallback(
-    (conflictId: number, resolution: 'keep_incoming' | 'keep_current') => {
-      const conflict = conflicts.find((c) => c.id === conflictId);
-      if (!conflict) return;
-      resolveMutation.mutate({
-        conflictId,
-        resolution,
-        updatedAt: conflict.updatedAt,
-      });
+    (conflictId: number, resolution: 'keep_incoming' | 'keep_current', updatedAt: string) => {
+      resolveMutation.mutate({ conflictId, resolution, updatedAt });
     },
-    [conflicts, resolveMutation],
+    [resolveMutation.mutate],
   );
 
   const editMutation = useEditEntry();
@@ -97,7 +95,7 @@ function EntriesPage() {
         socketId: socket?.id,
       });
     },
-    [editMutation, socket],
+    [editMutation.mutateAsync, socket?.id],
   );
 
   return (

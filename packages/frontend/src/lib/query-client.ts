@@ -15,7 +15,10 @@ export function createAppQueryClient(): QueryClient {
       onError: surfaceError,
     }),
     mutationCache: new MutationCache({
-      onError: surfaceError,
+      onError: (error, _variables, _context, mutation) => {
+        if (mutation.meta?.errorHandler) return;
+        surfaceError(error);
+      },
     }),
     defaultOptions: {
       queries: {

@@ -26,7 +26,7 @@ describe('FileUploader', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders the upload label in idle state', () => {
+  it('renders the upload prompt in idle state', () => {
     render(<FileUploader />);
     expect(screen.getByText(/Choose a CSV file/)).toBeInTheDocument();
   });
@@ -59,7 +59,7 @@ describe('FileUploader', () => {
     expect(uploadModule.uploadFile).not.toHaveBeenCalled();
   });
 
-  it('shows progress during upload then success on completion', async () => {
+  it('shows success on completion', async () => {
     const user = userEvent.setup();
 
     vi.mocked(uploadModule.uploadFile).mockReturnValue({

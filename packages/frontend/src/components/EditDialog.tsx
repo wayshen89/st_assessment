@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ApiError } from '../lib/api.js';
@@ -34,11 +34,26 @@ export function EditDialog({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setForm({ name: entry.name, email: entry.email, body: entry.body });
     setError(null);
   }, [entry]);
+
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const handleChange = useCallback(
     (field: keyof FormState, value: string) => {
@@ -46,6 +61,14 @@ export function EditDialog({
     },
     [],
   );
+
+  const validate = (): string | null => {
+    if (!form.name.trim()) return 'Name is required';
+    if (!form.email.trim()) return 'Email is required';
+    if (!form.email.includes('@')) return 'Email must be valid';
+    if (!form.body.trim()) return 'Body is required';
+    return null;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,6 +81,12 @@ export function EditDialog({
 
     if (Object.keys(changes).length === 0) {
       onClose();
+      return;
+    }
+
+    const validationError = validate();
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -96,7 +125,9 @@ export function EditDialog({
       aria-label="Edit entry"
     >
       <div
-        className="mx-4 w-full max-w-lg rounded-lg bg-white shadow-xl"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="mx-4 w-full max-w-lg rounded-lg bg-white shadow-xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="border-b px-6 py-4">
@@ -130,6 +161,7 @@ export function EditDialog({
                 value={form.name}
                 onChange={(e) => handleChange('name', e.target.value)}
                 disabled={hasPendingConflict || saving}
+                maxLength={200}
                 className="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
               />
             </div>
@@ -142,10 +174,11 @@ export function EditDialog({
               </label>
               <input
                 id="edit-email"
-                type="text"
+                type="email"
                 value={form.email}
                 onChange={(e) => handleChange('email', e.target.value)}
                 disabled={hasPendingConflict || saving}
+                maxLength={254}
                 className="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
               />
             </div>
@@ -162,6 +195,7 @@ export function EditDialog({
                 onChange={(e) => handleChange('body', e.target.value)}
                 disabled={hasPendingConflict || saving}
                 rows={4}
+                maxLength={10000}
                 className="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
               />
             </div>
