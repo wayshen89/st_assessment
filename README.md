@@ -79,16 +79,12 @@ PostgreSQL 16 / Tailwind CSS + Lucide + Sonner / Vitest.
 │   │   ├── prisma/                # Schema and migrations
 │   │   ├── src/
 │   │   │   ├── routes/            # upload, entries, conflicts, health
-│   │   │   └── services/          # csv-parser, validation, reconciler,
-│   │   │                          # upload, search, record, conflict,
-│   │   │                          # broadcast
+│   │   │   └── services/          # upload pipeline, search, conflict resolution
 │   │   └── test/                  # Unit + integration tests
 │   └── frontend/                  # React SPA
 │       └── src/
-│           ├── components/        # DataTable, FileUploader, ConflictPanel,
-│           │                      # EditDialog, SearchBox, ConnectionStatus,
-│           │                      # PaginationControls, etc.
-│           ├── hooks/             # useSocket, useEntries, useConflicts, etc.
+│           ├── components/        # Table, upload, edit, conflicts, search, etc.
+│           ├── hooks/             # Socket, entries, conflicts, edit, etc.
 │           └── lib/               # API client, upload helper, utilities
 ├── scripts/
 │   ├── commit-with-tests.sh       # Commit wrapper that enforces test pass
