@@ -22,6 +22,7 @@ export function useResolveConflict() {
       qc.invalidateQueries({ queryKey: ['entries'] });
       qc.invalidateQueries({ queryKey: ['conflicts'] });
     },
+    meta: { errorHandler: true },
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.code === 'CONFLICT_ALREADY_RESOLVED') {
         toast.info('This conflict was already resolved by another session');
