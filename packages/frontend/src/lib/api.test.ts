@@ -21,14 +21,34 @@ describe('apiFetch', () => {
 
     const result = await apiFetch<{ data: number[] }>('/entries');
     expect(result).toEqual({ data: [1, 2, 3] });
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/entries',
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          'Content-Type': 'application/json',
-        }),
-      }),
+    expect(fetch).toHaveBeenCalledWith('/api/entries', expect.any(Object));
+  });
+
+  it('does not set Content-Type for GET requests (no body)', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
     );
+
+    await apiFetch('/entries');
+
+    const callArgs = vi.mocked(fetch).mock.calls[0]!;
+    const headers = (callArgs[1] as RequestInit).headers as Record<string, string>;
+    expect(headers['Content-Type']).toBeUndefined();
+  });
+
+  it('sets Content-Type: application/json when body is present', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+
+    await apiFetch('/entries/1', {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'test' }),
+    });
+
+    const callArgs = vi.mocked(fetch).mock.calls[0]!;
+    const headers = (callArgs[1] as RequestInit).headers as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/json');
   });
 
   it('throws ApiError with code and message from error body', async () => {

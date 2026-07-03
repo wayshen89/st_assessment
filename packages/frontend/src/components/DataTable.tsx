@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 
 import { truncateText } from '../lib/truncate.js';
 import type { Entry } from '../types.js';
@@ -6,14 +6,18 @@ import type { Entry } from '../types.js';
 interface DataTableProps {
   entries: Entry[];
   isLoading: boolean;
+  isError?: boolean;
+  errorMessage?: string;
 }
+
+const COLUMN_COUNT = 5;
 
 function SkeletonRows({ count }: { count: number }) {
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
         <tr key={i} className="animate-pulse">
-          {Array.from({ length: 5 }, (_, j) => (
+          {Array.from({ length: COLUMN_COUNT }, (_, j) => (
             <td key={j} className="px-3 py-2">
               <div className="h-4 rounded bg-gray-200" />
             </td>
@@ -24,11 +28,18 @@ function SkeletonRows({ count }: { count: number }) {
   );
 }
 
-export function DataTable({ entries, isLoading }: DataTableProps) {
+export function DataTable({ entries, isLoading, isError, errorMessage }: DataTableProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const toggleExpand = (id: number) => {
     setExpandedId((prev) => (prev === id ? null : id));
+  };
+
+  const handleKeyDown = (e: KeyboardEvent, id: number) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleExpand(id);
+    }
   };
 
   return (
@@ -46,10 +57,19 @@ export function DataTable({ entries, isLoading }: DataTableProps) {
         <tbody className="divide-y divide-gray-100">
           {isLoading ? (
             <SkeletonRows count={10} />
+          ) : isError ? (
+            <tr>
+              <td
+                colSpan={COLUMN_COUNT}
+                className="px-3 py-8 text-center text-red-500"
+              >
+                {errorMessage ?? 'Failed to load entries.'}
+              </td>
+            </tr>
           ) : entries.length === 0 ? (
             <tr>
               <td
-                colSpan={5}
+                colSpan={COLUMN_COUNT}
                 className="px-3 py-8 text-center text-gray-400"
               >
                 No entries found.
@@ -61,8 +81,11 @@ export function DataTable({ entries, isLoading }: DataTableProps) {
               return (
                 <tr
                   key={entry.id}
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
                   onClick={() => toggleExpand(entry.id)}
-                  className="cursor-pointer hover:bg-gray-50"
+                  onKeyDown={(e) => handleKeyDown(e, entry.id)}
+                  className="cursor-pointer hover:bg-gray-50 focus:bg-blue-50 focus:outline-none"
                 >
                   <td className="px-3 py-2 tabular-nums">{entry.id}</td>
                   <td className="px-3 py-2 tabular-nums">{entry.postId}</td>

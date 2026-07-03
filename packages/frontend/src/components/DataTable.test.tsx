@@ -98,4 +98,24 @@ describe('DataTable', () => {
       expect(screen.getByText(val)).toBeInTheDocument();
     }
   });
+
+  it('shows error state instead of empty when isError is true', () => {
+    render(
+      <DataTable entries={[]} isLoading={false} isError={true} errorMessage="Server error" />,
+    );
+    expect(screen.getByText('Server error')).toBeInTheDocument();
+    expect(screen.queryByText('No entries found.')).not.toBeInTheDocument();
+  });
+
+  it('expands body via keyboard Enter', async () => {
+    const user = userEvent.setup();
+    const fullBody = 'c'.repeat(150);
+    const entry = makeEntry({ body: fullBody });
+    render(<DataTable entries={[entry]} isLoading={false} />);
+
+    const row = screen.getByText(/^c+…$/).closest('tr')!;
+    row.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText(fullBody)).toBeInTheDocument();
+  });
 });

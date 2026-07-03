@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 
 import { DataTable } from './components/DataTable.js';
@@ -21,16 +21,23 @@ function EntriesPage() {
   const [rawSearch, setRawSearch] = useState('');
   const search = useDebounce(rawSearch, 300);
 
-  const handleSearchChange = (value: string) => {
+  const prevSearchRef = useRef(search);
+  useEffect(() => {
+    if (prevSearchRef.current !== search) {
+      prevSearchRef.current = search;
+      setPage(1);
+    }
+  }, [search]);
+
+  const handleSearchChange = useCallback((value: string) => {
     setRawSearch(value);
-    setPage(1);
-  };
+  }, []);
 
   const handleUploadComplete = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['entries'] });
   }, [qc]);
 
-  const { data, isLoading } = useEntries({
+  const { data, isLoading, isError, error } = useEntries({
     page,
     limit,
     search: search || undefined,
@@ -40,7 +47,12 @@ function EntriesPage() {
     <div className="space-y-4">
       <FileUploader onUploadComplete={handleUploadComplete} />
       <SearchBox value={rawSearch} onChange={handleSearchChange} />
-      <DataTable entries={data?.data ?? []} isLoading={isLoading} />
+      <DataTable
+        entries={data?.data ?? []}
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage={error instanceof Error ? error.message : undefined}
+      />
       <PaginationControls
         page={page}
         limit={limit}

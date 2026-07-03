@@ -47,16 +47,31 @@ describe('FileUploader', () => {
     expect(uploadModule.uploadFile).not.toHaveBeenCalled();
   });
 
+  it('rejects non-CSV files', async () => {
+    const user = userEvent.setup();
+    render(<FileUploader />);
+
+    const file = new File(['data'], 'image.png', { type: 'image/png' });
+    const input = screen.getByLabelText('Upload CSV file');
+    await user.upload(input, file);
+
+    expect(screen.getByText(/CSV/)).toBeInTheDocument();
+    expect(uploadModule.uploadFile).not.toHaveBeenCalled();
+  });
+
   it('shows progress during upload then success on completion', async () => {
     const user = userEvent.setup();
 
-    vi.mocked(uploadModule.uploadFile).mockImplementation(async () => ({
-      status: 'completed',
-      batchId: 1,
-      imported: 500,
-      unchanged: 0,
-      conflicts: [],
-    }));
+    vi.mocked(uploadModule.uploadFile).mockReturnValue({
+      promise: Promise.resolve({
+        status: 'completed',
+        batchId: 1,
+        imported: 500,
+        unchanged: 0,
+        conflicts: [],
+      }),
+      abort: vi.fn(),
+    });
 
     render(<FileUploader />);
 
@@ -73,15 +88,19 @@ describe('FileUploader', () => {
   it('displays validation errors on failure', async () => {
     const user = userEvent.setup();
 
-    const apiErr = Object.assign(new Error('Upload failed: 2 rows have validation errors'), {
-      errors: [
-        { rowNumber: 3, field: 'email', code: 'VALIDATION_ERROR', message: 'must be a valid email' },
-        { rowNumber: 7, field: 'name', code: 'VALIDATION_ERROR', message: 'must not be empty' },
-      ],
-      totalErrors: 2,
+    vi.mocked(uploadModule.uploadFile).mockImplementation(() => {
+      const err = new uploadModule.UploadApiError(
+        400,
+        'VALIDATION_ERROR',
+        'Upload failed: 2 rows have validation errors',
+        [
+          { rowNumber: 3, field: 'email', code: 'VALIDATION_ERROR', message: 'must be a valid email' },
+          { rowNumber: 7, field: 'name', code: 'VALIDATION_ERROR', message: 'must not be empty' },
+        ],
+        2,
+      );
+      return { promise: Promise.reject(err), abort: vi.fn() };
     });
-
-    vi.mocked(uploadModule.uploadFile).mockRejectedValue(apiErr);
 
     render(<FileUploader />);
 
@@ -99,22 +118,25 @@ describe('FileUploader', () => {
   it('shows conflict count in success when conflicts exist', async () => {
     const user = userEvent.setup();
 
-    vi.mocked(uploadModule.uploadFile).mockResolvedValue({
-      status: 'completed_with_conflicts',
-      batchId: 1,
-      imported: 10,
-      unchanged: 0,
-      conflicts: [
-        {
-          conflictId: 1,
-          entryId: 5,
-          entryVersion: 1,
-          updatedAt: '2026-01-01T00:00:00Z',
-          oldValues: {},
-          newValues: {},
-          fieldDiffs: ['name'],
-        },
-      ],
+    vi.mocked(uploadModule.uploadFile).mockReturnValue({
+      promise: Promise.resolve({
+        status: 'completed_with_conflicts',
+        batchId: 1,
+        imported: 10,
+        unchanged: 0,
+        conflicts: [
+          {
+            conflictId: 1,
+            entryId: 5,
+            entryVersion: 1,
+            updatedAt: '2026-01-01T00:00:00Z',
+            oldValues: {},
+            newValues: {},
+            fieldDiffs: ['name'],
+          },
+        ],
+      }),
+      abort: vi.fn(),
     });
 
     render(<FileUploader />);
@@ -132,12 +154,15 @@ describe('FileUploader', () => {
     const user = userEvent.setup();
     const onComplete = vi.fn();
 
-    vi.mocked(uploadModule.uploadFile).mockResolvedValue({
-      status: 'completed',
-      batchId: 1,
-      imported: 100,
-      unchanged: 0,
-      conflicts: [],
+    vi.mocked(uploadModule.uploadFile).mockReturnValue({
+      promise: Promise.resolve({
+        status: 'completed',
+        batchId: 1,
+        imported: 100,
+        unchanged: 0,
+        conflicts: [],
+      }),
+      abort: vi.fn(),
     });
 
     render(<FileUploader onUploadComplete={onComplete} />);

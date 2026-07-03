@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { apiFetch } from '../lib/api.js';
 import type { EntriesResponse } from '../types.js';
@@ -20,5 +20,6 @@ export function useEntries({ page, limit, search }: UseEntriesOptions) {
       if (search) params.set('q', search);
       return apiFetch<EntriesResponse>(`/entries?${params.toString()}`);
     },
+    placeholderData: keepPreviousData,
   });
 }

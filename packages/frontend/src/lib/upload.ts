@@ -2,6 +2,7 @@ import { ApiError } from './api.js';
 
 const MAX_FILE_SIZE_MB = 10;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 export { MAX_FILE_SIZE_MB };
 
@@ -38,6 +39,19 @@ export interface UploadErrorDetail {
   message: string;
 }
 
+export class UploadApiError extends ApiError {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    public readonly errors: UploadErrorDetail[],
+    public readonly totalErrors: number,
+  ) {
+    super(status, code, message);
+    this.name = 'UploadApiError';
+  }
+}
+
 export function checkFileSize(file: File): string | null {
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return `File exceeds the ${MAX_FILE_SIZE_MB}MB limit. Choose a smaller file.`;
@@ -45,16 +59,36 @@ export function checkFileSize(file: File): string | null {
   return null;
 }
 
+export function checkFileExtension(file: File): string | null {
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    return 'Only CSV files are accepted.';
+  }
+  return null;
+}
+
+interface UploadFileOptions {
+  socketId?: string;
+  onProgress?: (percent: number) => void;
+}
+
+interface UploadErrorBody {
+  error?: {
+    code?: string;
+    message?: string;
+    errors?: UploadErrorDetail[];
+    totalErrors?: number;
+  };
+}
+
 export function uploadFile(
   file: File,
-  options?: {
-    socketId?: string;
-    onProgress?: (percent: number) => void;
-  },
-): Promise<UploadResult> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
+  options?: UploadFileOptions,
+): { promise: Promise<UploadResult>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+
+  const promise = new Promise<UploadResult>((resolve, reject) => {
     xhr.open('POST', '/api/upload');
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
 
     if (options?.socketId) {
       xhr.setRequestHeader('X-Socket-Id', options.socketId);
@@ -68,22 +102,21 @@ export function uploadFile(
 
     xhr.onload = () => {
       try {
-        const body = JSON.parse(xhr.responseText) as
-          | UploadResult
-          | { error?: { code?: string; message?: string; errors?: UploadErrorDetail[]; totalErrors?: number } };
+        const body = JSON.parse(xhr.responseText) as UploadResult | UploadErrorBody;
 
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(body as UploadResult);
         } else {
-          const err = body as { error?: { code?: string; message?: string; errors?: UploadErrorDetail[]; totalErrors?: number } };
-          const apiError = new ApiError(
-            xhr.status,
-            err.error?.code ?? 'UNKNOWN',
-            err.error?.message ?? 'Upload failed',
+          const errBody = body as UploadErrorBody;
+          reject(
+            new UploadApiError(
+              xhr.status,
+              errBody.error?.code ?? 'UNKNOWN',
+              errBody.error?.message ?? 'Upload failed',
+              errBody.error?.errors ?? [],
+              errBody.error?.totalErrors ?? 0,
+            ),
           );
-          (apiError as ApiError & { errors?: UploadErrorDetail[]; totalErrors?: number }).errors = err.error?.errors;
-          (apiError as ApiError & { totalErrors?: number }).totalErrors = err.error?.totalErrors;
-          reject(apiError);
         }
       } catch {
         reject(new ApiError(xhr.status, 'UNKNOWN', 'Failed to parse response'));
@@ -91,11 +124,17 @@ export function uploadFile(
     };
 
     xhr.onerror = () => {
-      reject(new Error('Network error during upload'));
+      reject(new ApiError(0, 'NETWORK_ERROR', 'Network error during upload'));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new ApiError(0, 'TIMEOUT', 'Upload timed out'));
     };
 
     const formData = new FormData();
     formData.append('file', file);
     xhr.send(formData);
   });
+
+  return { promise, abort: () => xhr.abort() };
 }

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { UploadErrorDetail, UploadResult, UploadStage } from '../lib/upload.js';
-import { checkFileSize, uploadFile } from '../lib/upload.js';
+import { UploadApiError, checkFileExtension, checkFileSize, uploadFile } from '../lib/upload.js';
 import { cn } from '../lib/utils.js';
 import { ValidationErrorList } from './ValidationErrorList.js';
 
@@ -16,16 +16,22 @@ type UploadState =
 
 interface FileUploaderProps {
   socketId?: string;
-  onProcessingStage?: (handler: (stage: UploadStage, percent: number) => void) => (() => void) | void;
   onUploadComplete?: () => void;
 }
 
 export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) {
   const [state, setState] = useState<UploadState>({ phase: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<(() => void) | null>(null);
 
   const handleUpload = useCallback(
     async (file: File) => {
+      const extError = checkFileExtension(file);
+      if (extError) {
+        setState({ phase: 'failed', message: extError });
+        return;
+      }
+
       const sizeError = checkFileSize(file);
       if (sizeError) {
         setState({ phase: 'failed', message: sizeError });
@@ -34,12 +40,15 @@ export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) 
 
       setState({ phase: 'uploading', percent: 0 });
 
+      const { promise, abort } = uploadFile(file, {
+        socketId,
+        onProgress: (percent) =>
+          setState({ phase: 'uploading', percent }),
+      });
+      abortRef.current = abort;
+
       try {
-        const result = await uploadFile(file, {
-          socketId,
-          onProgress: (percent) =>
-            setState({ phase: 'uploading', percent }),
-        });
+        const result = await promise;
 
         setState({ phase: 'done', result });
         toast.success(
@@ -50,13 +59,20 @@ export function FileUploader({ socketId, onUploadComplete }: FileUploaderProps) 
         );
         onUploadComplete?.();
       } catch (err: unknown) {
-        const apiErr = err as { message?: string; errors?: UploadErrorDetail[]; totalErrors?: number };
-        setState({
-          phase: 'failed',
-          message: apiErr.message ?? 'Upload failed',
-          errors: apiErr.errors,
-          totalErrors: apiErr.totalErrors,
-        });
+        if (err instanceof UploadApiError) {
+          setState({
+            phase: 'failed',
+            message: err.message,
+            errors: err.errors,
+            totalErrors: err.totalErrors,
+          });
+        } else if (err instanceof Error) {
+          setState({ phase: 'failed', message: err.message });
+        } else {
+          setState({ phase: 'failed', message: 'Upload failed' });
+        }
+      } finally {
+        abortRef.current = null;
       }
     },
     [socketId, onUploadComplete],
