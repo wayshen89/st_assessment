@@ -1,9 +1,10 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
 import { Toaster } from 'sonner';
 
 import { DataTable } from './components/DataTable.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
+import { FileUploader } from './components/FileUploader.js';
 import { Layout } from './components/Layout.js';
 import { PaginationControls } from './components/PaginationControls.js';
 import { SearchBox } from './components/SearchBox.js';
@@ -14,6 +15,7 @@ import { createAppQueryClient } from './lib/query-client.js';
 const queryClient = createAppQueryClient();
 
 function EntriesPage() {
+  const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const [rawSearch, setRawSearch] = useState('');
@@ -24,6 +26,10 @@ function EntriesPage() {
     setPage(1);
   };
 
+  const handleUploadComplete = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ['entries'] });
+  }, [qc]);
+
   const { data, isLoading } = useEntries({
     page,
     limit,
@@ -32,6 +38,7 @@ function EntriesPage() {
 
   return (
     <div className="space-y-4">
+      <FileUploader onUploadComplete={handleUploadComplete} />
       <SearchBox value={rawSearch} onChange={handleSearchChange} />
       <DataTable entries={data?.data ?? []} isLoading={isLoading} />
       <PaginationControls
