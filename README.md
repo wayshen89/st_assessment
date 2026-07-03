@@ -53,13 +53,14 @@ Browser A ──┐                              ┌── Browser B
                          │
         ┌────────────────▼───────────────────────┐
         │          PostgreSQL 16                  │
-        │  entries · conflicts · upload_batches   │
+        │  posts · entries · conflicts            │
+        │  upload_batches · row_errors            │
         │  pg_trgm GIN indexes for search        │
         └────────────────────────────────────────┘
 ```
 
 **Stack:** React + Vite + TypeScript / Express + Socket.IO / Prisma /
-PostgreSQL 16 / Tailwind + shadcn/ui / Vitest.
+PostgreSQL 16 / Tailwind CSS + Lucide + Sonner / Vitest.
 
 ## Project Structure
 
@@ -67,7 +68,7 @@ PostgreSQL 16 / Tailwind + shadcn/ui / Vitest.
 ├── data/                          # CSV test files
 │   ├── data.csv                   # Original 500-row dataset
 │   ├── data-modified.csv          # 15 changed + 5 new rows (for conflict demo)
-│   └── data-modified-v2.csv       # Variant for supersede verification
+│   └── data-modified-v2.csv       # Variant used by automated tests
 ├── docs/
 │   ├── assessment-brief.md        # Original assessment instructions
 │   └── demo-script.md             # 10-step demo walkthrough
@@ -85,15 +86,22 @@ PostgreSQL 16 / Tailwind + shadcn/ui / Vitest.
 │   └── frontend/                  # React SPA
 │       └── src/
 │           ├── components/        # DataTable, FileUploader, ConflictPanel,
-│           │                      # EditDialog, SearchBox, etc.
+│           │                      # EditDialog, SearchBox, ConnectionStatus,
+│           │                      # PaginationControls, etc.
 │           ├── hooks/             # useSocket, useEntries, useConflicts, etc.
 │           └── lib/               # API client, upload helper, utilities
 ├── scripts/
 │   ├── commit-with-tests.sh       # Commit wrapper that enforces test pass
 │   └── rt-smoke.ts                # Real-time smoke test script
 ├── docker-compose.yml             # Demo stack (postgres + backend + nginx)
-└── docker-compose.dev.yml         # Dev override (Vite dev server + exposed DB)
+└── docker-compose.dev.yml         # Dev override (exposes DB on host port 5433)
 ```
+
+## Prerequisites (for local dev/tests only — Docker Quick Start needs nothing)
+
+- Node.js >= 20
+- pnpm >= 10 (`corepack enable` activates the version pinned in package.json)
+- Docker Desktop (for PostgreSQL and the demo stack)
 
 ## Running Tests
 
@@ -123,16 +131,13 @@ Current coverage:
 
 ## Development
 
-For local development with hot reload:
-
 ```sh
-# Start postgres + backend + Vite dev server
+# Full stack via Docker (same as Quick Start, plus postgres on host port 5433)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
-# Or just the database (run backend/frontend locally)
+# Or just the database, then run services locally
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
 
-cd packages/backend && pnpm dev    # Express on port 3000
 cd packages/frontend && pnpm dev   # Vite on port 5173
 ```
 

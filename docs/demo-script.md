@@ -52,7 +52,7 @@ In Window A, type into the search box:
 | Query          | Expected result                                        |
 |----------------|--------------------------------------------------------|
 | `Eliseo`       | Row id 1 appears (name match).                         |
-| `42`           | Row id 42 appears (numeric exact match on id).         |
+| `42`           | Row id 42 appears (numeric exact match on id/postId).  |
 | `tempora quo`  | Rows whose body contains both words appear — even when |
 |                | the words are separated by a line break.               |
 
@@ -125,8 +125,8 @@ disabled (tooltip: "Resolve conflict first").
    and change the Name to something different.
 3. Save in **Window A** first — succeeds.
 4. Save in **Window B** — receives a 409 "modified by another session"
-   error showing A's new values. The user can re-apply their edit on
-   top of the latest version.
+   error showing the current database values. The user can re-apply
+   their edit on top of the latest version.
 
 ---
 
