@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 
 import { truncateText } from '../lib/truncate.js';
@@ -8,9 +9,11 @@ interface DataTableProps {
   isLoading: boolean;
   isError?: boolean;
   errorMessage?: string;
+  onEdit?: (entry: Entry) => void;
+  pendingConflictEntryIds?: Set<number>;
 }
 
-const COLUMN_COUNT = 5;
+const COLUMN_COUNT = 6;
 
 function SkeletonRows({ count }: { count: number }) {
   return (
@@ -28,7 +31,14 @@ function SkeletonRows({ count }: { count: number }) {
   );
 }
 
-export function DataTable({ entries, isLoading, isError, errorMessage }: DataTableProps) {
+export function DataTable({
+  entries,
+  isLoading,
+  isError,
+  errorMessage,
+  onEdit,
+  pendingConflictEntryIds,
+}: DataTableProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const toggleExpand = (id: number) => {
@@ -52,6 +62,7 @@ export function DataTable({ entries, isLoading, isError, errorMessage }: DataTab
             <th className="px-3 py-2 font-medium">Name</th>
             <th className="px-3 py-2 font-medium">Email</th>
             <th className="px-3 py-2 font-medium">Body</th>
+            <th className="w-10 px-3 py-2 font-medium" />
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
@@ -78,6 +89,7 @@ export function DataTable({ entries, isLoading, isError, errorMessage }: DataTab
           ) : (
             entries.map((entry) => {
               const isExpanded = expandedId === entry.id;
+              const hasPending = pendingConflictEntryIds?.has(entry.id) ?? false;
               return (
                 <tr
                   key={entry.id}
@@ -93,6 +105,22 @@ export function DataTable({ entries, isLoading, isError, errorMessage }: DataTab
                   <td className="px-3 py-2">{entry.email}</td>
                   <td className="px-3 py-2 whitespace-pre-wrap break-words">
                     {isExpanded ? entry.body : truncateText(entry.body)}
+                  </td>
+                  <td className="px-3 py-2">
+                    {onEdit && (
+                      <button
+                        type="button"
+                        title={hasPending ? 'Resolve conflict first' : 'Edit'}
+                        disabled={hasPending}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEdit(entry);
+                        }}
+                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               );
