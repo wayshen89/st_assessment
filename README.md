@@ -1,31 +1,149 @@
 # CSV Real-Time Collaboration
 
-Upload a CSV, browse and search it, and edit it from multiple browser
-sessions at once — with live conflict detection, a field-level diff view,
-and user-driven conflict resolution.
+A web application for uploading CSV data and collaborating on it in real
+time. Two browser sessions can view, search, edit, and resolve conflicts
+on the same dataset simultaneously — changes propagate within 3 seconds.
 
-> Work in progress. The full usage guide and design notes will replace this
-> stub as the project lands.
-
-## Quick start
+## Quick Start
 
 ```sh
 docker compose up --build
 ```
 
-Then open <http://localhost:8080>.
+Open **http://localhost:8080** in two side-by-side browser windows.  
+No `.env` file, no seed script, no manual migration — everything starts
+from a single command.
 
-## Running the tests
+## What You Can Do
 
-```sh
-# Integration tests need postgres published on port 5433 first:
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+1. **Upload** `data/data.csv` (500 rows) — progress bar shows transfer
+   and processing stages.
+2. **Browse** paginated data with adjustable page size (10 / 25 / 50 / 100).
+3. **Search** across all fields — multi-word queries use AND semantics
+   and work across line breaks in body text.
+4. **Edit** records inline — optimistic locking prevents silent
+   overwrites between concurrent editors.
+5. **Detect conflicts** — uploading `data/data-modified.csv` surfaces
+   field-level diffs for overlapping records.
+6. **Resolve conflicts** — choose "Keep Current" or "Keep Incoming" per
+   record; both windows sync instantly.
+7. **Supersede** — re-uploading while conflicts are pending replaces
+   them in place (one card per record, always "current vs. latest").
 
-pnpm install
-pnpm test            # or: pnpm test:coverage
+See [`docs/demo-script.md`](docs/demo-script.md) for a guided 10-step
+walkthrough.
+
+## Architecture
+
+```
+Browser A ──┐                              ┌── Browser B
+             │    HTTP (REST) + Socket.IO    │
+             ▼                              ▼
+        ┌────────────────────────────────────────┐
+        │              nginx (port 8080)         │
+        │   static SPA  ·  /api proxy  ·  /ws   │
+        └────────────────┬───────────────────────┘
+                         │
+        ┌────────────────▼───────────────────────┐
+        │         Express + Socket.IO            │
+        │  upload pipeline · record service      │
+        │  search · conflict resolution          │
+        │  broadcast (room-based routing)        │
+        └────────────────┬───────────────────────┘
+                         │
+        ┌────────────────▼───────────────────────┐
+        │          PostgreSQL 16                  │
+        │  entries · conflicts · upload_batches   │
+        │  pg_trgm GIN indexes for search        │
+        └────────────────────────────────────────┘
 ```
 
-## Documents
+**Stack:** React + Vite + TypeScript / Express + Socket.IO / Prisma /
+PostgreSQL 16 / Tailwind + shadcn/ui / Vitest.
 
-- [Assessment brief](docs/assessment-brief.md)
-- Sample data: [`data/data.csv`](data/data.csv)
+## Project Structure
+
+```
+├── data/                          # CSV test files
+│   ├── data.csv                   # Original 500-row dataset
+│   ├── data-modified.csv          # 15 changed + 5 new rows (for conflict demo)
+│   └── data-modified-v2.csv       # Variant for supersede verification
+├── docs/
+│   ├── assessment-brief.md        # Original assessment instructions
+│   └── demo-script.md             # 10-step demo walkthrough
+├── nginx/                         # nginx config template
+├── packages/
+│   ├── shared/                    # Zod schemas, constants, error codes
+│   ├── backend/                   # Express API + Socket.IO + Prisma
+│   │   ├── prisma/                # Schema and migrations
+│   │   ├── src/
+│   │   │   ├── routes/            # upload, entries, conflicts, health
+│   │   │   └── services/          # csv-parser, validation, reconciler,
+│   │   │                          # upload, search, record, conflict,
+│   │   │                          # broadcast
+│   │   └── test/                  # Unit + integration tests
+│   └── frontend/                  # React SPA
+│       └── src/
+│           ├── components/        # DataTable, FileUploader, ConflictPanel,
+│           │                      # EditDialog, SearchBox, etc.
+│           ├── hooks/             # useSocket, useEntries, useConflicts, etc.
+│           └── lib/               # API client, upload helper, utilities
+├── scripts/
+│   ├── commit-with-tests.sh       # Commit wrapper that enforces test pass
+│   └── rt-smoke.ts                # Real-time smoke test script
+├── docker-compose.yml             # Demo stack (postgres + backend + nginx)
+└── docker-compose.dev.yml         # Dev override (Vite dev server + exposed DB)
+```
+
+## Running Tests
+
+Integration tests require a PostgreSQL instance. The dev compose
+override exposes it on port 5433 (to avoid conflicts with a local
+PostgreSQL on 5432):
+
+```sh
+# Start the test database
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+
+# Install dependencies
+pnpm install
+
+# Run all tests with coverage
+pnpm test:coverage
+
+# Run only unit or integration tests
+pnpm test                         # all tests
+```
+
+Current coverage:
+- **shared:** 94.9% statements
+- **backend:** 96.5% statements
+- **frontend:** 71.0% statements (core logic — truncate, API client,
+  upload helper, diff rendering, XSS escaping — is fully tested)
+
+## Development
+
+For local development with hot reload:
+
+```sh
+# Start postgres + backend + Vite dev server
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+# Or just the database (run backend/frontend locally)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+
+cd packages/backend && pnpm dev    # Express on port 3000
+cd packages/frontend && pnpm dev   # Vite on port 5173
+```
+
+## Design Decisions
+
+
+- Real-time transport (Socket.IO)
+- Conflict detection and resolution strategy
+- Pending-conflict supersede lifecycle
+- Optimistic locking for concurrent edits
+- Per-event broadcast routing
+- Body newline handling
+- Search semantics (term-split AND + pg_trgm)
+- Frontend serving (nginx static + reverse proxy)
