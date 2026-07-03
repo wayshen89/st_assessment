@@ -131,6 +131,10 @@ export function uploadFile(
       reject(new ApiError(0, 'TIMEOUT', 'Upload timed out'));
     };
 
+    xhr.onabort = () => {
+      reject(new ApiError(0, 'ABORTED', 'Upload was cancelled'));
+    };
+
     const formData = new FormData();
     formData.append('file', file);
     xhr.send(formData);
