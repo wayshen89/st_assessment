@@ -2,14 +2,17 @@ import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 
+import { ConflictPanel } from './components/ConflictPanel.js';
 import { DataTable } from './components/DataTable.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { FileUploader } from './components/FileUploader.js';
 import { Layout } from './components/Layout.js';
 import { PaginationControls } from './components/PaginationControls.js';
 import { SearchBox } from './components/SearchBox.js';
+import { useConflicts } from './hooks/useConflicts.js';
 import { useDebounce } from './hooks/useDebounce.js';
 import { useEntries } from './hooks/useEntries.js';
+import { useResolveConflict } from './hooks/useResolveConflict.js';
 import { useSocket } from './hooks/useSocket.js';
 import { useSocketEvents } from './hooks/useSocketEvents.js';
 import { createAppQueryClient } from './lib/query-client.js';
@@ -40,6 +43,7 @@ function EntriesPage() {
 
   const handleUploadComplete = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['entries'] });
+    qc.invalidateQueries({ queryKey: ['conflicts'] });
   }, [qc]);
 
   const { data, isLoading, isError, error } = useEntries({
@@ -48,6 +52,29 @@ function EntriesPage() {
     search: search || undefined,
   });
 
+  const { data: conflictsData } = useConflicts();
+  const conflicts = conflictsData?.data ?? [];
+
+  const resolveMutation = useResolveConflict();
+  const resolvingIds = new Set(
+    resolveMutation.isPending && resolveMutation.variables
+      ? [resolveMutation.variables.conflictId]
+      : [],
+  );
+
+  const handleResolve = useCallback(
+    (conflictId: number, resolution: 'keep_incoming' | 'keep_current') => {
+      const conflict = conflicts.find((c) => c.id === conflictId);
+      if (!conflict) return;
+      resolveMutation.mutate({
+        conflictId,
+        resolution,
+        updatedAt: conflict.updatedAt,
+      });
+    },
+    [conflicts, resolveMutation],
+  );
+
   return (
     <Layout connectionStatus={status}>
       <div className="space-y-4">
@@ -55,6 +82,13 @@ function EntriesPage() {
           socketId={socket?.id}
           onUploadComplete={handleUploadComplete}
         />
+        {conflicts.length > 0 && (
+          <ConflictPanel
+            conflicts={conflicts}
+            onResolve={handleResolve}
+            resolvingIds={resolvingIds}
+          />
+        )}
         <SearchBox value={rawSearch} onChange={handleSearchChange} />
         <DataTable
           entries={data?.data ?? []}
