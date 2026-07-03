@@ -11,7 +11,10 @@ const makeConflict = (overrides: Partial<Conflict> = {}): Conflict => ({
   entryVersion: 1,
   oldValues: { postId: 1, id: 42, name: 'Old Name', email: 'old@test.com', body: 'old body' },
   newValues: { postId: 1, id: 42, name: 'New Name', email: 'old@test.com', body: 'new body' },
-  fieldDiffs: ['name', 'body'],
+  fieldDiffs: [
+    { field: 'name', oldValue: 'Old Name', newValue: 'New Name' },
+    { field: 'body', oldValue: 'old body', newValue: 'new body' },
+  ],
   updatedAt: '2026-01-01T00:00:00Z',
   createdAt: '2026-01-01T00:00:00Z',
   ...overrides,
@@ -50,11 +53,23 @@ describe('ConflictPanel', () => {
     expect(screen.getByText('new body')).toBeInTheDocument();
   });
 
+  it('highlights changed fields with bg-yellow-50 and de-emphasizes unchanged (FR-505)', () => {
+    render(
+      <ConflictPanel conflicts={[makeConflict()]} onResolve={vi.fn()} resolvingIds={new Set()} />,
+    );
+    const nameRow = screen.getByText('Old Name').closest('tr')!;
+    expect(nameRow.className).toContain('bg-yellow-50');
+
+    const emailRow = screen.getAllByText('old@test.com')[0]!.closest('tr')!;
+    expect(emailRow.className).toContain('text-gray-400');
+    expect(emailRow.className).not.toContain('bg-yellow-50');
+  });
+
   it('escapes script tags in diff values (FR-407)', () => {
     const conflict = makeConflict({
       oldValues: { postId: 1, id: 42, name: 'safe', email: 'a@b.com', body: '<script>alert(1)</script>' },
       newValues: { postId: 1, id: 42, name: 'safe', email: 'a@b.com', body: 'clean' },
-      fieldDiffs: ['body'],
+      fieldDiffs: [{ field: 'body', oldValue: '<script>alert(1)</script>', newValue: 'clean' }],
     });
     render(
       <ConflictPanel conflicts={[conflict]} onResolve={vi.fn()} resolvingIds={new Set()} />,

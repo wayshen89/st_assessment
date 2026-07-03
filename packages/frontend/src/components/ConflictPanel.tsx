@@ -70,7 +70,7 @@ function ConflictCard({ conflict, onResolve, isResolving }: ConflictCardProps) {
                 field={field}
                 oldValue={conflict.oldValues[field] ?? ''}
                 newValue={conflict.newValues[field] ?? ''}
-                changed={conflict.fieldDiffs.includes(field)}
+                changed={conflict.fieldDiffs.some((d) => d.field === field)}
               />
             ))}
           </tbody>

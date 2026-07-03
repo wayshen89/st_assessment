@@ -2,13 +2,19 @@ import { useQuery } from '@tanstack/react-query';
 
 import { apiFetch } from '../lib/api.js';
 
+export interface FieldDiff {
+  field: string;
+  oldValue: string | number;
+  newValue: string | number;
+}
+
 export interface Conflict {
   id: number;
   entryId: number;
   entryVersion: number;
   oldValues: Record<string, string | number>;
   newValues: Record<string, string | number>;
-  fieldDiffs: string[];
+  fieldDiffs: FieldDiff[];
   updatedAt: string;
   createdAt: string;
 }

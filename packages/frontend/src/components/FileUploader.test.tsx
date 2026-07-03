@@ -132,7 +132,7 @@ describe('FileUploader', () => {
             updatedAt: '2026-01-01T00:00:00Z',
             oldValues: {},
             newValues: {},
-            fieldDiffs: ['name'],
+            fieldDiffs: [{ field: 'name', oldValue: 'old', newValue: 'new' }],
           },
         ],
       }),

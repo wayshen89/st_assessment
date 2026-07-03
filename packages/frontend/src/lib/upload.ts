@@ -20,7 +20,7 @@ export interface UploadConflict {
   updatedAt: string;
   oldValues: Record<string, unknown>;
   newValues: Record<string, unknown>;
-  fieldDiffs: string[];
+  fieldDiffs: { field: string; oldValue: unknown; newValue: unknown }[];
 }
 
 export interface UploadResult {
